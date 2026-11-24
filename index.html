@@ -10,12 +10,17 @@ h1{color:#7ee08a;font-size:20px} button{background:#262a33;color:#e6e6e6;border:
 button:active{background:#7ee08a;color:#111}
 #fakeimu label{display:block;margin:6px 0} #fakeimu input{width:60%;vertical-align:middle}
 #fakeimu h2{color:#7ee08a;font-size:16px;margin:16px 0 6px} .keys{color:#9aa3b2;font-size:13px}
+#world{position:relative;width:100%;aspect-ratio:16/10;overflow:hidden;border-radius:8px;background:#000}
+#worldimg{position:absolute;left:0;top:0;width:150%;height:auto;transition:transform .25s ease-out;will-change:transform;filter:brightness(.8)}
+#hud{position:absolute;left:15%;top:12%;width:70%;mix-blend-mode:screen;pointer-events:none}
 #log{font:12px monospace;color:#9aa3b2;white-space:pre-wrap}
 </style>
 </head>
 <body>
 <h1>G2 Hello (phone side)</h1>
 <p>The glasses show "Hello, Michael" in 6 languages. Swipe up/down to move, tap to show one large, double tap to exit.</p>
+<div id="world"><img id="worldimg" src="/world-desk.jpg" alt=""><canvas id="hud" width="576" height="288"></canvas></div>
+<p class="keys">Through-the-glasses view: the photo moves with the fake head sensor. Photo: "Coding workstation", Wikimedia Commons, CC0.</p>
 <div id="fakeimu"></div>
 <div id="log"></div>
 <script type="module" src="/src/main.ts"></script>

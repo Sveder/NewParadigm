@@ -13,6 +13,7 @@ import {
 } from '@evenrealities/even_hub_sdk';
 import { ImuReportPace } from '@evenrealities/even_hub_sdk';
 import { makeGestureDetector, startFakeImu, type ImuSample } from './fakeImu';
+import { HudMirror, makeWorldView } from './hudMirror';
 
 const HELLOS: [string, string][] = [
   ['English', 'Hello, Michael!'],
@@ -64,12 +65,22 @@ async function main() {
     log('rebuild page: ' + ok);
   }
 
+  // Mirror of the glasses display for the phone page.
+  const hud = new HudMirror(document.getElementById('hud') as HTMLCanvasElement);
+  hud.texts.set(1, { x: 0, y: 0, w: 420, h: 48, content: 'G2 Hello - tap a line' });
+  hud.texts.set(4, { x: 420, y: 224, w: 156, h: 64, content: 'head: -' });
+  hud.lists.set(2, { x: 0, y: 52, w: 420, h: 236, items, sel: 0 });
+  hud.imgs.set(3, { x: 432, y: 72, w: 144, h: 144 });
+  hud.draw();
+  const moveWorld = makeWorldView(document.getElementById('world')!, document.getElementById('worldimg') as HTMLImageElement);
+
   // The Earth picture: a 144x144 greyscale PNG; the host converts it to 4-bit grey.
   const png = new Uint8Array(await (await fetch('/earth.png')).arrayBuffer());
   const img = await bridge.updateImageRawData(new ImageRawDataUpdate({
     containerID: 3, containerName: 'earth', imageData: Array.from(png),
   }));
   log('earth image: ' + img);
+  hud.setImage(3, png);
 
   // Head movement: real IMU on glasses, fake sensor in the simulator.
   let lastGesture = '';
@@ -79,12 +90,13 @@ async function main() {
     log('gesture: ' + g);
     setTimeout(() => { lastGesture = ''; }, 2000);
   });
-  const onImu = (s: ImuSample) => { latest = s; detect(s); };
+  const onImu = (s: ImuSample) => { latest = s; detect(s); moveWorld(s.x, s.y); };
   let shown = '';
   setInterval(async () => {
     const t = lastGesture || `p${Math.round(latest.x)} y${Math.round(latest.y)} r${Math.round(latest.z)}`;
     if (t === shown) return;
     shown = t;
+    hud.setText(4, t);
     await bridge.textContainerUpgrade(new TextContainerUpgrade({
       containerID: 4, containerName: 'head', content: t,
     }));
@@ -98,6 +110,8 @@ async function main() {
       const idx = event.listEvent.currentSelectItemIndex ?? 0;
       const name = event.listEvent.currentSelectItemName ?? items[idx] ?? '';
       log('list event: ' + JSON.stringify(event.listEvent));
+      hud.setText(1, name);
+      hud.select(2, idx);
       await bridge.textContainerUpgrade(new TextContainerUpgrade({
         containerID: 1, containerName: 'title', content: name,
       }));
