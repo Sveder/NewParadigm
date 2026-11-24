@@ -1,5 +1,7 @@
 import {
   CreateStartUpPageContainer,
+  ImageContainerProperty,
+  ImageRawDataUpdate,
   RebuildPageContainer,
   ListContainerProperty,
   ListItemContainerProperty,
@@ -31,18 +33,22 @@ async function main() {
 
   const items = HELLOS.map(([lang, text]) => `${lang}: ${text}`);
   const page = {
-    containerTotalNum: 2,
+    containerTotalNum: 3,
     textObject: [new TextContainerProperty({
-      xPosition: 0, yPosition: 0, width: 576, height: 48,
+      xPosition: 0, yPosition: 0, width: 420, height: 48,
       containerID: 1, containerName: 'title',
       content: 'G2 Hello - tap a line',
       isEventCapture: 0,
     })],
     listObject: [new ListContainerProperty({
-      xPosition: 0, yPosition: 52, width: 576, height: 236,
+      xPosition: 0, yPosition: 52, width: 420, height: 236,
       containerID: 2, containerName: 'langs',
       itemContainer: new ListItemContainerProperty({ itemCount: items.length, itemName: items }),
       isEventCapture: 1,
+    })],
+    imageObject: [new ImageContainerProperty({
+      xPosition: 432, yPosition: 72, width: 144, height: 144,
+      containerID: 3, containerName: 'earth',
     })],
   };
   const result = await bridge.createStartUpPageContainer(new CreateStartUpPageContainer(page));
@@ -52,6 +58,13 @@ async function main() {
     const ok = await bridge.rebuildPageContainer(new RebuildPageContainer(page));
     log('rebuild page: ' + ok);
   }
+
+  // The Earth picture: a 144x144 greyscale PNG; the host converts it to 4-bit grey.
+  const png = new Uint8Array(await (await fetch('/earth.png')).arrayBuffer());
+  const img = await bridge.updateImageRawData(new ImageRawDataUpdate({
+    containerID: 3, containerName: 'earth', imageData: Array.from(png),
+  }));
+  log('earth image: ' + img);
 
   bridge.onEvenHubEvent(async (event) => {
     if (event.listEvent) {
