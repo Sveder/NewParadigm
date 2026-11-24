@@ -15,8 +15,9 @@ import { ImuReportPace } from '@evenrealities/even_hub_sdk';
 import { makeGestureDetector, startFakeImu, type ImuSample } from './fakeImu';
 import { startSimWorld, tileContainers } from './simWorld';
 
-// Simulator world view: on by default, ?world=0 turns it off (real glasses are see-through).
-const WORLD = new URLSearchParams(location.search).get('world') !== '0';
+// Old experiment: room photo as green tiles in the glasses display. Off unless ?world=1.
+// The colour room view is view.html now.
+const WORLD = new URLSearchParams(location.search).get('world') === '1';
 
 const HELLOS: [string, string][] = [
   ['English', 'Hello, Michael!'],
@@ -57,7 +58,7 @@ async function main() {
     })],
     imageObject: WORLD ? tileContainers() : [new ImageContainerProperty({
       xPosition: 432, yPosition: 72, width: 144, height: 144,
-      containerID: 3, containerName: 'earth',
+      containerID: 3, containerName: 'earth', zOrderIndex: 2,
     })],
   };
   const result = await bridge.createStartUpPageContainer(new CreateStartUpPageContainer(page));
@@ -101,7 +102,15 @@ async function main() {
       containerID: 4, containerName: 'head', content: t,
     }));
   }, 250);
-  startFakeImu(document.getElementById('fakeimu')!, onImu);
+  // Fake head pose: from the viewer page (view.html) when it is open, else from the local panel.
+  let remoteUntil = 0;
+  startFakeImu(document.getElementById('fakeimu')!, (s) => { if (Date.now() > remoteUntil) onImu(s); });
+  setInterval(async () => {
+    try {
+      const p = await (await fetch('/dev/pose', { cache: 'no-store' })).json();
+      if (Date.now() - p.t < 1500) { remoteUntil = Date.now() + 1500; onImu({ x: p.x, y: p.y, z: p.z }); }
+    } catch { /* no dev server */ }
+  }, 100);
   bridge.imuControl(true, ImuReportPace.P100).then(
     (r) => log('real IMU on: ' + r), (e) => log('real IMU not available: ' + e));
 
