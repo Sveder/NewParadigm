@@ -6,12 +6,17 @@
 <title>G2 Hello</title>
 <style>
 body{background:#111418;color:#e6e6e6;font:16px system-ui,sans-serif;margin:0;padding:20px}
-h1{color:#7ee08a;font-size:20px} #log{font:12px monospace;color:#9aa3b2;white-space:pre-wrap}
+h1{color:#7ee08a;font-size:20px} button{background:#262a33;color:#e6e6e6;border:1px solid #7ee08a;border-radius:6px;padding:10px 12px;margin:3px;font-size:15px}
+button:active{background:#7ee08a;color:#111}
+#fakeimu label{display:block;margin:6px 0} #fakeimu input{width:60%;vertical-align:middle}
+#fakeimu h2{color:#7ee08a;font-size:16px;margin:16px 0 6px} .keys{color:#9aa3b2;font-size:13px}
+#log{font:12px monospace;color:#9aa3b2;white-space:pre-wrap}
 </style>
 </head>
 <body>
 <h1>G2 Hello (phone side)</h1>
 <p>The glasses show "Hello, Michael" in 6 languages. Swipe up/down to move, tap to show one large, double tap to exit.</p>
+<div id="fakeimu"></div>
 <div id="log"></div>
 <script type="module" src="/src/main.ts"></script>
 </body>

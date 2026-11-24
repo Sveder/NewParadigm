@@ -11,6 +11,8 @@ import {
   StartUpPageCreateResult,
   waitForEvenAppBridge,
 } from '@evenrealities/even_hub_sdk';
+import { ImuReportPace } from '@evenrealities/even_hub_sdk';
+import { makeGestureDetector, startFakeImu, type ImuSample } from './fakeImu';
 
 const HELLOS: [string, string][] = [
   ['English', 'Hello, Michael!'],
@@ -31,11 +33,16 @@ async function main() {
 
   const items = HELLOS.map(([lang, text]) => `${lang}: ${text}`);
   const page = {
-    containerTotalNum: 3,
+    containerTotalNum: 4,
     textObject: [new TextContainerProperty({
       xPosition: 0, yPosition: 0, width: 420, height: 48,
       containerID: 1, containerName: 'title',
       content: 'G2 Hello - tap a line',
+      isEventCapture: 0,
+    }), new TextContainerProperty({
+      xPosition: 420, yPosition: 224, width: 156, height: 64,
+      containerID: 4, containerName: 'head',
+      content: 'head: -',
       isEventCapture: 0,
     })],
     listObject: [new ListContainerProperty({
@@ -64,6 +71,28 @@ async function main() {
   }));
   log('earth image: ' + img);
 
+  // Head movement: real IMU on glasses, fake sensor in the simulator.
+  let lastGesture = '';
+  let latest: ImuSample = { x: 0, y: 0, z: 0 };
+  const detect = makeGestureDetector((g) => {
+    lastGesture = g === 'nod' ? 'NOD = yes' : 'SHAKE = no';
+    log('gesture: ' + g);
+    setTimeout(() => { lastGesture = ''; }, 2000);
+  });
+  const onImu = (s: ImuSample) => { latest = s; detect(s); };
+  let shown = '';
+  setInterval(async () => {
+    const t = lastGesture || `p${Math.round(latest.x)} y${Math.round(latest.y)} r${Math.round(latest.z)}`;
+    if (t === shown) return;
+    shown = t;
+    await bridge.textContainerUpgrade(new TextContainerUpgrade({
+      containerID: 4, containerName: 'head', content: t,
+    }));
+  }, 250);
+  startFakeImu(document.getElementById('fakeimu')!, onImu);
+  bridge.imuControl(true, ImuReportPace.P100).then(
+    (r) => log('real IMU on: ' + r), (e) => log('real IMU not available: ' + e));
+
   bridge.onEvenHubEvent(async (event) => {
     if (event.listEvent) {
       const idx = event.listEvent.currentSelectItemIndex ?? 0;
@@ -74,6 +103,10 @@ async function main() {
       }));
     }
     const sys = event.sysEvent;
+    if (sys?.eventType === OsEventTypeList.IMU_DATA_REPORT && sys.imuData) {
+      onImu({ x: sys.imuData.x ?? 0, y: sys.imuData.y ?? 0, z: sys.imuData.z ?? 0 });
+      return;
+    }
     if (sys) {
       log('sys event: ' + sys.eventType);
       if (sys.eventType === OsEventTypeList.DOUBLE_CLICK_EVENT) {
