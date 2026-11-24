@@ -7,7 +7,7 @@ export const TILE_IDS = [10, 11, 12, 13];
 export function tileContainers() {
   return TILE_IDS.map((id, i) => new ImageContainerProperty({
     xPosition: (i % 2) * 288, yPosition: Math.floor(i / 2) * 144, width: 288, height: 144,
-    containerID: id, containerName: 'world' + i, zOrderIndex: 1 + i,
+    containerID: id, containerName: 'world' + i,
   }));
 }
 

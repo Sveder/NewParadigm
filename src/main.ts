@@ -41,24 +41,24 @@ async function main() {
     containerTotalNum: WORLD ? 7 : 4,
     textObject: [new TextContainerProperty({
       xPosition: 0, yPosition: 0, width: 420, height: 48,
-      containerID: 1, containerName: 'title', zOrderIndex: 7,
+      containerID: 1, containerName: 'title',
       content: 'G2 Hello - tap a line',
       isEventCapture: 0,
     }), new TextContainerProperty({
       xPosition: 420, yPosition: 224, width: 156, height: 64,
-      containerID: 4, containerName: 'head', zOrderIndex: 8,
+      containerID: 4, containerName: 'head',
       content: 'head: -',
       isEventCapture: 0,
     })],
     listObject: [new ListContainerProperty({
       xPosition: 0, yPosition: 52, width: 420, height: 236,
-      containerID: 2, containerName: 'langs', zOrderIndex: 6,
+      containerID: 2, containerName: 'langs',
       itemContainer: new ListItemContainerProperty({ itemCount: items.length, itemName: items }),
       isEventCapture: 1,
     })],
     imageObject: WORLD ? tileContainers() : [new ImageContainerProperty({
       xPosition: 432, yPosition: 72, width: 144, height: 144,
-      containerID: 3, containerName: 'earth', zOrderIndex: 2,
+      containerID: 3, containerName: 'earth',
     })],
   };
   const result = await bridge.createStartUpPageContainer(new CreateStartUpPageContainer(page));
@@ -105,12 +105,14 @@ async function main() {
   // Fake head pose: from the viewer page (view.html) when it is open, else from the local panel.
   let remoteUntil = 0;
   // The local panel also publishes its pose, so the room photo in the glasses panel can follow it.
-  let lastPost = 0;
+  let lastPost = 0, lastKey = '';
   startFakeImu(document.getElementById('fakeimu')!, (s) => {
     if (Date.now() <= remoteUntil) return;
     onImu(s);
-    if (Date.now() - lastPost > 90) {
-      lastPost = Date.now();
+    // Post only when the pose changes, so an idle simulator does not overwrite another one.
+    const key = `${Math.round(s.x)},${Math.round(s.y)},${Math.round(s.z)}`;
+    if (key !== lastKey && Date.now() - lastPost > 90) {
+      lastPost = Date.now(); lastKey = key;
       fetch('/dev/pose?src=app', { method: 'POST', body: JSON.stringify(s) }).catch(() => {});
     }
   });

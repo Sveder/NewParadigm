@@ -10,5 +10,5 @@ SIM=$!
 while kill -0 $SIM 2>/dev/null; do
   sleep 3
   state=$(node tools/siminject.mjs -e "document.getElementById('g2-room') ? 'on' : 'off'" 2>/dev/null)
-  [ "$state" = '"off"' ] && node tools/siminject.mjs tools/glasses-room.js
+  [ "$state" = '"off"' ] && node tools/siminject.mjs public/dev-tools/glasses-room.js
 done
