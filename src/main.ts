@@ -104,11 +104,20 @@ async function main() {
   }, 250);
   // Fake head pose: from the viewer page (view.html) when it is open, else from the local panel.
   let remoteUntil = 0;
-  startFakeImu(document.getElementById('fakeimu')!, (s) => { if (Date.now() > remoteUntil) onImu(s); });
+  // The local panel also publishes its pose, so the room photo in the glasses panel can follow it.
+  let lastPost = 0;
+  startFakeImu(document.getElementById('fakeimu')!, (s) => {
+    if (Date.now() <= remoteUntil) return;
+    onImu(s);
+    if (Date.now() - lastPost > 90) {
+      lastPost = Date.now();
+      fetch('/dev/pose?src=app', { method: 'POST', body: JSON.stringify(s) }).catch(() => {});
+    }
+  });
   setInterval(async () => {
     try {
       const p = await (await fetch('/dev/pose', { cache: 'no-store' })).json();
-      if (Date.now() - p.t < 1500) { remoteUntil = Date.now() + 1500; onImu({ x: p.x, y: p.y, z: p.z }); }
+      if (Date.now() - p.t < 1500 && p.src === 'view') { remoteUntil = Date.now() + 1500; onImu({ x: p.x, y: p.y, z: p.z }); }
     } catch { /* no dev server */ }
   }, 100);
   bridge.imuControl(true, ImuReportPace.P100).then(
