@@ -13,14 +13,12 @@ import {
 } from '@evenrealities/even_hub_sdk';
 
 const HELLOS: [string, string][] = [
-  ['English', 'Hello, world!'],
-  ['Hebrew', 'שלום עולם!'],
-  ['Russian', 'Привет, мир!'],
-  ['Spanish', '¡Hola, mundo!'],
-  ['Japanese', 'こんにちは、世界！'],
-  ['Chinese', '你好，世界！'],
-  ['Korean', '안녕하세요, 세계!'],
-  ['Arabic', 'مرحبا بالعالم!'],
+  ['English', 'Hello, Michael!'],
+  ['Russian', 'Привет, Михаил!'],
+  ['Spanish', '¡Hola, Michael!'],
+  ['Japanese', 'こんにちは、マイケル！'],
+  ['Chinese', '你好，迈克尔！'],
+  ['Korean', '안녕하세요, 마이클!'],
 ];
 
 const logEl = document.getElementById('log')!;
