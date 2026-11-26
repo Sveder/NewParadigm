@@ -21,6 +21,7 @@ import { setStoreBridge, getItem, setItem } from './store';
 import { tgConfig, TelegramLogin, TelegramChatSource } from './telegram';
 import { CANNED, DevServerSuggestions, type SuggestionSource } from './suggest';
 import { Recorder, DevServerStt, type SttSource } from './voice';
+import { loadLayouts, saveLayout, deleteLayout, type Layouts } from './layouts';
 import { qrTiles, qrCanvas, QR_TILE_W, QR_TILE_H } from './qr';
 import { place, edgeHint, PANEL_W, PANEL_H } from './slide';
 import { angDist, loadAnchors, saveAnchors, MAX_ANCHORS, ZONE_DEG, ZONE_EXIT_DEG, type Anchor } from './anchors';
@@ -148,7 +149,7 @@ async function main() {
   const now = () => ({ p: raw.x, y: raw.y - yawOffset });
 
   // ---------- state ----------
-  type Mode = 'login' | 'viewfinder' | 'pick' | 'after' | 'glance' | 'reply' | 'voice' | 'confirm';
+  type Mode = 'login' | 'viewfinder' | 'pick' | 'after' | 'glance' | 'reply' | 'voice' | 'confirm' | 'layouts';
   let mode: Mode = 'glance';
   let pending: { pitch: number; yaw: number } | null = null;
   let focus: Anchor | null = null;
@@ -416,6 +417,7 @@ async function main() {
     chats = src;
     chatList = await chats.listChats();
     anchors = await loadAnchors(chats.kind);
+    layouts = await loadLayouts(chats.kind);
     log(`source: ${chats.kind}, ${chatList.length} chats, ${anchors.length} anchors`);
     unsub = chats.onMessage(onChatMessage);
     panelText.clear();
@@ -564,6 +566,30 @@ async function main() {
     on_('demo', () => useDemo());
   }
 
+  // ---------- saved layouts ----------
+  let layouts: Layouts = {};
+  let layoutItems: string[] = [];
+  const toLayouts = () => {
+    mode = 'layouts';
+    layoutItems = Object.keys(layouts);
+    return disp.show('layouts', {
+      containerTotalNum: 2,
+      textObject: [txt(1, 'title', 0, 0, 576, 40, layoutItems.length ? 'Layouts: swipe, tap = load' : 'No saved layouts. Save one on the phone.')],
+      listObject: [list(2, 'layouts', 0, 44, 576, 244, layoutItems.concat('Setup (place chats)', 'Cancel'))],
+    });
+  };
+  async function useLayout(name: string) {
+    const l = layouts[name];
+    if (!l) return;
+    anchors = l.map((a) => ({ ...a }));
+    await saveAnchors(chats.kind, anchors);
+    panelText.clear(); await loadPanels();
+    log(`layout "${name}": ${anchors.length} chats`);
+    toast = `Layout: ${name}`; toastUntil = Date.now() + 1500;
+    renderStatus();
+    toGlance();
+  }
+
   // ---------- actions ----------
   const placeHere = () => {
     const g = now();
@@ -675,7 +701,16 @@ async function main() {
       else toGlance();
       return;
     }
+    // Swipe in the chat view: the layout menu.
+    if (mode === 'glance' && (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT)) { toLayouts(); return; }
     if (type !== OsEventTypeList.CLICK_EVENT) return;
+    if (mode === 'layouts') {
+      const idx = event.listEvent?.currentSelectItemIndex ?? 0;
+      if (idx < layoutItems.length) useLayout(layoutItems[idx]);
+      else if (idx === layoutItems.length) toViewfinder();
+      else toGlance();
+      return;
+    }
     const idx = event.listEvent?.currentSelectItemIndex ?? 0;
     if (mode === 'viewfinder') placeHere();
     else if (mode === 'pick') { if (idx < chatList.length) assign(chatList[idx]); else toViewfinder(); }
@@ -701,11 +736,25 @@ async function main() {
       (rows ? `<ul>${rows}</ul>` : '<p class="keys">None. Long press on the glasses = setup.</p>') +
       `<p class="keys">Yaw offset (re-centre): ${Math.round(yawOffset)}°</p>` +
       '<button id="reset">Reset anchors</button><button id="setup">Setup mode</button><button id="recentre">Re-centre</button>' +
-      `<p><label><input type="checkbox" id="shiver"${shiverOn ? ' checked' : ''}> Arrow shivers on a new message</label></p>` +
+      `<h2>Layouts</h2>` +
+      (Object.keys(layouts).length ? '<ul>' + Object.entries(layouts).map(([n, l]) =>
+        `<li><b>${esc(n)}</b> (${l.map((a) => esc(a.name)).join(', ') || 'empty'}) <button data-load="${esc(n)}">Load</button><button data-del="${esc(n)}">Delete</button></li>`).join('') + '</ul>'
+        : '<p class="keys">No saved layouts. On the glasses: swipe in the chat view = layout menu.</p>') +
+      '<input id="lname" placeholder="Name, e.g. Bus, Train, Desk, TV" maxlength="24"><button id="lsave">Save current</button>' +
+      `<h2>Settings</h2><p><label><input type="checkbox" id="shiver"${shiverOn ? ' checked' : ''}> Arrow shivers on a new message</label></p>` +
       (chats instanceof MockChatSource ? '<button id="fakemsg">Demo: new message</button>' : '');
     (statusEl.querySelector('#shiver') as HTMLInputElement).onchange = (e) => {
       shiverOn = (e.target as HTMLInputElement).checked; setItem('newparadigm.shiver', shiverOn ? '1' : '0');
     };
+    statusEl.querySelector('#lsave')!.addEventListener('click', async () => {
+      const n = (statusEl.querySelector('#lname') as HTMLInputElement).value.trim();
+      if (!n || !anchors.length) return;
+      layouts = await saveLayout(chats.kind, n, anchors); log(`layout saved: ${n}`); renderStatus();
+    });
+    statusEl.querySelectorAll<HTMLButtonElement>('button[data-load]').forEach((b) => b.addEventListener('click', () => useLayout(b.dataset.load!)));
+    statusEl.querySelectorAll<HTMLButtonElement>('button[data-del]').forEach((b) => b.addEventListener('click', async () => {
+      layouts = await deleteLayout(chats.kind, b.dataset.del!); renderStatus();
+    }));
     statusEl.querySelector('#fakemsg')?.addEventListener('click', () => {
       // A new message in a placed chat that is not in view (else any chat).
       const off = anchors.filter((a) => a.chatId !== focus?.chatId);
