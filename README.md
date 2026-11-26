@@ -154,3 +154,18 @@ and "Calendar (panel)" after the chats. A nod on a panel does nothing (it is not
   `/dev/api/ics` fetches the file (https only, no local hosts, must start with BEGIN:VCALENDAR);
   the app parses it on the phone and shows the next 3 events. Repeating events (RRULE) are not
   expanded. TZID times are read as local time. No URL = a demo calendar.
+
+## Priority filter (v4)
+
+A message from a chat with **no anchor** shows a one-line alert at the top for 8 s (the arrow
+shivers too). While the alert shows, a nod opens the reply list for that chat. Rules (phone page):
+- it mentions me: Telegram's `message.mentioned` flag (an @mention or a reply to me), or my
+  @username or first name in the text;
+- the sender is on my Telegram **close friends** list (`User.close_friend`);
+- the sender is on my priority list (names, comma separated).
+
+What Telegram offers (checked in the MTProto docs): no VIP or priority-contacts list exists in the
+API. Usable signals: `message.mentioned`, `dialog.unread_mentions_count` (+ `messages.getUnreadMentions`),
+`user.close_friend` (the stories close-friends list), `contact` / `mutual_contact`, pinned dialogs,
+chat folders (`messages.getDialogFilters`: a user-made "VIP" folder is a possible next step), and
+per-chat notification settings.

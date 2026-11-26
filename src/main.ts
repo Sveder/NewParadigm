@@ -317,6 +317,24 @@ async function main() {
   // Quotes and calendar change slowly: refresh them once a minute.
   setInterval(() => { for (const a of anchors) if (!isChat(a)) loadPanel(a); }, 60000);
 
+  // ---------- priority filter ----------
+  // A message from a chat with no anchor still alerts when: it mentions me (Telegram's own
+  // "mentioned" flag, or my first name / @username in the text), the sender is on my Telegram
+  // close-friends list, or the sender is on my priority list (names, set on the phone page).
+  let prio = { mentions: (await getItem('newparadigm.prio.mentions')) !== '0', close: (await getItem('newparadigm.prio.close')) !== '0',
+    people: ((await getItem('newparadigm.prio.people')) || (chats.kind === 'demo' ? 'Sam' : '')).split(',').map((x) => x.trim()).filter(Boolean) };
+  let alert: { chatId: string; name: string; text: string; until: number } | null = null;
+  async function priorityReason(m: Message): Promise<string> {
+    if (prio.people.some((p) => p.toLowerCase() === m.from.toLowerCase() || p === m.fromId)) return 'priority person';
+    if (prio.close && m.closeFriend) return 'close friend';
+    if (!prio.mentions) return '';
+    if (m.mentioned) return 'mention';
+    const me = await chats.me(), low = m.text.toLowerCase();
+    if (me.username && low.includes('@' + me.username.toLowerCase())) return 'mention';
+    if (me.firstName && new RegExp('(^|[^\\p{L}])' + me.firstName.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^\\p{L}])', 'u').test(low)) return 'first name';
+    return '';
+  }
+
   // ---------- glance content ----------
   const panelText = new Map<string, string>();   // chatId -> panel text (cached; the slide loop is sync)
   async function loadPanel(a: Anchor) {
@@ -372,7 +390,8 @@ async function main() {
         r.x < o.xPosition! + o.width! && o.xPosition! < r.x + r.w && r.y < o.yPosition! + o.height! && o.yPosition! < r.y + r.h);
       for (const a of order) {
         const isFocus = focus?.chatId === a.chatId;
-        const body = (panelText.get(a.chatId) ?? a.name) + (isFocus && isChat(a) ? '\nNod = reply' : '');
+        const alertOn = !!alert && Date.now() < alert.until;
+        const body = (panelText.get(a.chatId) ?? a.name) + (isFocus && alertOn ? '\nNod = reply to ' + cut(alert!.name, 14) : isFocus && isChat(a) ? '\nNod = reply' : '');
         const pl = place(a.pitch, a.yaw, v, body);
         if (pl.onScreen && hit(pl)) continue;
         if (pl.onScreen && panels.length < 4) {
@@ -396,6 +415,11 @@ async function main() {
         hints[h.side] = h.side === 'hl' || h.side === 'hr' ? h.text.replace(label, cut(tgt.a.name, 8) + ('n' in tgt ? `\n(${tgt.n})` : '')) : h.text;
         if (Date.now() < shiverUntil && shiverChat === tgt.a.chatId) shiverSide = h.side;
       }
+    }
+    // Priority alert (a chat with no anchor): one line at the top, for 8 s. Nod = reply to it.
+    if (alert && Date.now() < alert.until && Date.now() >= toastUntil) {
+      hints.ht = cut(alert.text, 36);
+      if (shiverChat === alert.chatId && Date.now() < shiverUntil) shiverSide = 'ht';
     }
     // Shiver: the arrow toward a chat with a new message jumps 8 px back and forth for 1.2 s.
     const sh = (side: string) => (side === shiverSide && Date.now() < shiverUntil ? (Math.floor(Date.now() / SLIDE_MS) % 2 ? 8 : -8) : 0);
@@ -427,6 +451,15 @@ async function main() {
   }, 450);
   const onChatMessage = async (id: string, m?: Message) => {
     const a = anchors.find((x) => x.chatId === id);
+    if (!a && m && !m.mine) {
+      const why = await priorityReason(m);
+      if (why) {
+        const c = chatList.find((x) => x.id === id);
+        alert = { chatId: id, name: c?.name ?? m.from, text: `! ${m.from}: ${m.text}`, until: Date.now() + 8000 };
+        if (shiverOn) { shiverChat = id; shiverUntil = Date.now() + 1200; }
+        log(`priority message (${why}) in ${alert.name}`);
+      }
+    }
     if (a) {
       await loadPanel(a);
       if (shiverOn && !m?.mine && focus?.chatId !== id) { shiverChat = id; shiverUntil = Date.now() + 1200; }
@@ -649,7 +682,12 @@ async function main() {
   // ---------- gestures (nod / shake) ----------
   const detect = makeGestureDetector((gst) => {
     log('gesture: ' + gst + ' in ' + mode);
-    if (mode === 'glance' && gst === 'nod' && focus) { if (isChat(focus)) toReply(focus); }
+    // While a priority alert shows, a nod answers the alert (it is the newest, most urgent message).
+    if (mode === 'glance' && gst === 'nod' && alert && Date.now() < alert.until) {
+      const a = alert; alert = null;
+      chatList.find((c) => c.id === a.chatId) ?? chatList.push({ id: a.chatId, name: a.name });
+      toReply({ chatId: a.chatId, name: a.name, pitch: 0, yaw: 0 });
+    } else if (mode === 'glance' && gst === 'nod' && focus) { if (isChat(focus)) toReply(focus); }
     // SEND SAFETY: a nod never sends. Only a ring / temple tap on the confirm screen sends.
     else if (mode === 'confirm') { if (gst === 'shake') toGlance(); else log('nod on confirm: ignored (tap = send)'); }
     else if (mode === 'reply' && gst === 'shake') toGlance();
@@ -769,11 +807,24 @@ async function main() {
       `<label><input type="checkbox" id="stocklive"${stockLive ? ' checked' : ''}> live prices in demo mode</label></p>` +
       `<p class="keys">Calendar ICS URL (secret address; read on this phone): <input id="ics" type="url" value="${esc(icsUrl)}" placeholder="https://calendar.google.com/.../basic.ics"></p>` +
       '<button id="psave">Save panels</button>' +
+      `<h2>Priority</h2><p class="keys">Alert me for a chat with no anchor when:</p>` +
+      `<label><input type="checkbox" id="pmen"${prio.mentions ? ' checked' : ''}> a message mentions me (@username, my first name, or a reply to me)</label><br>` +
+      `<label><input type="checkbox" id="pclose"${prio.close ? ' checked' : ''}> the sender is on my Telegram close friends list</label><br>` +
+      `<p class="keys">These people (names, comma separated): <input id="ppl" value="${esc(prio.people.join(', '))}"> <button id="prsave">Save</button></p>` +
       `<h2>Settings</h2><p><label><input type="checkbox" id="shiver"${shiverOn ? ' checked' : ''}> Arrow shivers on a new message</label></p>` +
-      (chats instanceof MockChatSource ? '<button id="fakemsg">Demo: new message</button>' : '');
+      (chats instanceof MockChatSource ? '<button id="fakemsg">Demo: new message</button><button id="fakeprio">Demo: Sam writes (no anchor)</button><button id="fakemention">Demo: Work mentions @alex</button>' : '');
+    statusEl.querySelector('#fakeprio')?.addEventListener('click', () => (chats as MockChatSource).incoming('sam', 'Sam', 'I am outside, at the door.'));
+    statusEl.querySelector('#fakemention')?.addEventListener('click', () => (chats as MockChatSource).incoming('work', 'Marco', '@alex can you check the logs?'));
     (statusEl.querySelector('#shiver') as HTMLInputElement).onchange = (e) => {
       shiverOn = (e.target as HTMLInputElement).checked; setItem('newparadigm.shiver', shiverOn ? '1' : '0');
     };
+    statusEl.querySelector('#prsave')!.addEventListener('click', async () => {
+      prio = { mentions: (statusEl.querySelector('#pmen') as HTMLInputElement).checked, close: (statusEl.querySelector('#pclose') as HTMLInputElement).checked,
+        people: (statusEl.querySelector('#ppl') as HTMLInputElement).value.split(',').map((x) => x.trim()).filter(Boolean) };
+      await setItem('newparadigm.prio.mentions', prio.mentions ? '1' : '0'); await setItem('newparadigm.prio.close', prio.close ? '1' : '0');
+      await setItem('newparadigm.prio.people', prio.people.join(','));
+      log('priority saved'); renderStatus();
+    });
     statusEl.querySelector('#psave')!.addEventListener('click', async () => {
       stockSyms = (statusEl.querySelector('#syms') as HTMLInputElement).value.toUpperCase().split(/[ ,]+/).filter(Boolean).slice(0, 4);
       icsUrl = (statusEl.querySelector('#ics') as HTMLInputElement).value.trim();
