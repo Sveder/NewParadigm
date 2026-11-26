@@ -16,7 +16,7 @@ import {
   type EvenAppBridge,
 } from '@evenrealities/even_hub_sdk';
 import { makeGestureDetector, startFakeImu, type ImuSample } from './fakeImu';
-import { MockChatSource, type Chat, type ChatSource } from './chats';
+import { MockChatSource, type Chat, type ChatSource, type Message } from './chats';
 import { setStoreBridge, getItem, setItem } from './store';
 import { tgConfig, TelegramLogin, TelegramChatSource } from './telegram';
 import { CANNED, DevServerSuggestions, type SuggestionSource } from './suggest';
@@ -119,6 +119,8 @@ const SQUIGGLE = [
 
 const SLIDE_MS = 200;   // slide frame period: 5 fps is enough for now
 
+/** HTML escape: chat names and messages come from Telegram and are untrusted. */
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
 async function main() {
@@ -196,6 +198,9 @@ async function main() {
   // when a panel moves (about 5 times a second, only while the head moves).
   // Containers: 1-4 = chat panels, 5-8 = edge hints (5 also takes the touch events).
   let glanceKey = '';
+  let shiverUntil = 0, shiverChat = '', shiverSide = '';
+  let shiverOn = (await getItem('newparadigm.shiver')) !== '0';   // setting, on by default
+  let focusSince = 0, focusId = '';
   const toGlance = () => {
     mode = 'glance';
     focus = null;
@@ -319,6 +324,9 @@ async function main() {
       focus = best;
       if (focus) prefetch(focus);
     }
+    // Looking at a chat for 1.5 s marks it read.
+    if (focus?.chatId !== focusId) { focusId = focus?.chatId ?? ''; focusSince = Date.now(); }
+    else if (focus && chats.unread(focus.chatId) && Date.now() - focusSince > 1500) { chats.markRead(focus.chatId); renderStatus(); }
     const v = view();
     const panels: TextContainerProperty[] = [];
     const hints: Record<string, string> = { hl: '', hr: '', ht: '', hb: '' };
@@ -329,6 +337,7 @@ async function main() {
       panels.push(txt(1, 'p1', 123, 56, PANEL_W, PANEL_H, 'No chats placed.\nLong press = setup.'));
     } else {
       let near: { a: Anchor; d: number; cx: number; cy: number } | null = null;
+      let unreadNear: { a: Anchor; d: number; cx: number; cy: number; n: number } | null = null;
       // The focused chat first, then the others by distance. A panel that overlaps a panel
       // already placed is skipped: text containers have no background, so overlap is unreadable.
       const order = anchors.slice().sort((a, b) =>
@@ -349,21 +358,30 @@ async function main() {
         } else {
           const d = angDist(v.p, v.y, a.pitch, a.yaw);
           if (!near || d < near.d) near = { a, d, cx: pl.cx, cy: pl.cy };
+          const n = chats.unread(a.chatId);
+          if (n > 0 && (!unreadNear || d < unreadNear.d)) unreadNear = { a, d, cx: pl.cx, cy: pl.cy, n };
         }
       }
-      // Edge arrow toward the nearest chat, when no chat is in view.
-      if (!panels.length && near) {
-        const h = edgeHint(near.cx, near.cy, near.a.name);
-        hints[h.side] = h.side === 'hl' || h.side === 'hr' ? h.text.replace(near.a.name, cut(near.a.name, 9)) : h.text;
+      // Edge arrow: toward the nearest chat with unread messages, with the count ("<< Family (2)"),
+      // even when other chats are in view. Else toward the nearest chat, when no chat is in view.
+      const tgt = unreadNear ?? (!panels.length ? near : null);
+      if (tgt) {
+        const label = 'n' in tgt ? `${tgt.a.name} (${tgt.n})` : tgt.a.name;
+        const h = edgeHint(tgt.cx, tgt.cy, label);
+        hints[h.side] = h.side === 'hl' || h.side === 'hr' ? h.text.replace(label, cut(tgt.a.name, 8) + ('n' in tgt ? `\n(${tgt.n})` : '')) : h.text;
+        if (Date.now() < shiverUntil && shiverChat === tgt.a.chatId) shiverSide = h.side;
       }
     }
+    // Shiver: the arrow toward a chat with a new message jumps 8 px back and forth for 1.2 s.
+    const sh = (side: string) => (side === shiverSide && Date.now() < shiverUntil ? (Math.floor(Date.now() / SLIDE_MS) % 2 ? 8 : -8) : 0);
     const page = [
       ...panels,
-      txt(5, 'hl', 0, 100, 88, 90, hints.hl, { isEventCapture: 1 }),
-      txt(6, 'hr', 488, 100, 88, 90, hints.hr),
-      txt(7, 'ht', 88, 0, 400, 34, hints.ht),
-      txt(8, 'hb', 88, 254, 400, 34, hints.hb),
+      txt(5, 'hl', 8 + sh('hl'), 92, 92, 108, hints.hl, { isEventCapture: 1 }),
+      txt(6, 'hr', 476 + sh('hr'), 92, 92, 108, hints.hr),
+      txt(7, 'ht', 88 + sh('ht'), 0, 400, 34, hints.ht),
+      txt(8, 'hb', 88 + sh('hb'), 254, 400, 34, hints.hb),
     ];
+    shiverSide = '';
     // Rebuild only when something changed, and never queue a second rebuild behind a slow one.
     const key = JSON.stringify(page);
     if (key === glanceKey || disp.busy) return;
@@ -382,7 +400,14 @@ async function main() {
       disp.text(3, 'vfbot', `p${Math.round(g.p)} y${Math.round(g.y)}\n${pinnedLine()}` + (anchors.length ? '\nDouble tap = done' : ''));
     }
   }, 450);
-  const onChatMessage = async (id: string) => { const a = anchors.find((x) => x.chatId === id); if (a) await loadPanel(a); renderStatus(); };
+  const onChatMessage = async (id: string, m?: Message) => {
+    const a = anchors.find((x) => x.chatId === id);
+    if (a) {
+      await loadPanel(a);
+      if (shiverOn && !m?.mine && focus?.chatId !== id) { shiverChat = id; shiverUntil = Date.now() + 1200; }
+    }
+    renderStatus();
+  };
   let unsub = () => {};
   /** Switch the chat source (demo <-> Telegram). Anchors are kept per source. */
   async function useSource(src: ChatSource) {
@@ -671,11 +696,21 @@ async function main() {
   // ---------- phone page status ----------
   const statusEl = document.getElementById('status')!;
   function renderStatus() {
-    const rows = anchors.map((a) => `<li><b>${a.name}</b> → pitch ${a.pitch}°, yaw ${a.yaw}°</li>`).join('');
+    const rows = anchors.map((a) => { const n = chats.unread(a.chatId); return `<li><b>${esc(a.name)}</b>${n ? ` (${n} new)` : ''} → pitch ${a.pitch}°, yaw ${a.yaw}°</li>`; }).join('');
     statusEl.innerHTML = `<h2>Anchors (${anchors.length}/${MAX_ANCHORS})</h2>` +
       (rows ? `<ul>${rows}</ul>` : '<p class="keys">None. Long press on the glasses = setup.</p>') +
       `<p class="keys">Yaw offset (re-centre): ${Math.round(yawOffset)}°</p>` +
-      '<button id="reset">Reset anchors</button><button id="setup">Setup mode</button><button id="recentre">Re-centre</button>';
+      '<button id="reset">Reset anchors</button><button id="setup">Setup mode</button><button id="recentre">Re-centre</button>' +
+      `<p><label><input type="checkbox" id="shiver"${shiverOn ? ' checked' : ''}> Arrow shivers on a new message</label></p>` +
+      (chats instanceof MockChatSource ? '<button id="fakemsg">Demo: new message</button>' : '');
+    (statusEl.querySelector('#shiver') as HTMLInputElement).onchange = (e) => {
+      shiverOn = (e.target as HTMLInputElement).checked; setItem('newparadigm.shiver', shiverOn ? '1' : '0');
+    };
+    statusEl.querySelector('#fakemsg')?.addEventListener('click', () => {
+      // A new message in a placed chat that is not in view (else any chat).
+      const off = anchors.filter((a) => a.chatId !== focus?.chatId);
+      (chats as MockChatSource).randomIncoming(off.length ? off[Math.floor(Math.random() * off.length)].chatId : undefined);
+    });
     statusEl.querySelector('#reset')!.addEventListener('click', async () => {
       anchors = []; await saveAnchors(chats.kind, anchors); renderStatus(); log('anchors reset'); toViewfinder();
     });
