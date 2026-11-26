@@ -10,6 +10,7 @@ All of them run on the Vite dev server. None of them goes into the app build.
 | Mouse look | `mouselook.ts` | Click a view to capture the mouse. Mouse = head yaw and pitch. Esc = release. |
 | 3D world | `world3d.ts`, `world.html`, `world.ts` | three.js room behind the display, driven by the head pose. Can load a glTF/GLB file. |
 | Head pose bus | `vite-plugin.ts` (`/dev/pose`) | One fake head pose that views, simulators and the app share. |
+| Official simulator add-on | `public/dev-tools/glasses-room.js`, `sim-win.mjs`, `tools/sim.sh` | 3D room and click look inside the official simulator's glasses panel. See the main README. |
 
 ## Browser simulator (no install)
 
