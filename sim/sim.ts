@@ -41,17 +41,12 @@ new ResizeObserver(layout).observe(stage);
 
 // ---------- head pose ----------
 const head = { p: 0, y: 0, z: 0 };
-let wave: { axis: 'p' | 'y'; amp: number; t0: number } | null = null;
-const WAVE_MS = 1200;
-const poseNow = () => {
-  const o = { ...head };
-  if (wave) {
-    const k = (performance.now() - wave.t0) / WAVE_MS;
-    if (k >= 1) wave = null;
-    else o[wave.axis] += wave.amp * Math.sin(k * 4 * Math.PI);   // down and back, twice
-  }
-  return o;
-};
+// A nod or shake is a list of 12 offsets, one for each 100 ms sample (down and back, twice).
+// One step is used per sample, so a slow machine still sends the whole gesture to the app.
+let wave: { axis: 'p' | 'y'; steps: number[] } | null = null;
+const makeWave = (axis: 'p' | 'y', amp: number) => ({ axis, steps: Array.from({ length: 12 }, (_, i) => amp * Math.sin((i / 12) * 4 * Math.PI)) });
+let waveOff = { p: 0, y: 0 };
+const poseNow = () => ({ p: head.p + waveOff.p, y: head.y + waveOff.y, z: head.z });
 let lastPost = 0;
 const applyPose = () => {
   const o = poseNow();
@@ -69,15 +64,21 @@ const applyPose = () => {
     fetch('/dev/pose', { method: 'POST', body: JSON.stringify(glasses.pose) }).catch(() => {});
   }
 };
-setInterval(applyPose, 100);
+glasses.autoImu = false;
+setInterval(() => {
+  waveOff = { p: 0, y: 0 };
+  if (wave) { waveOff[wave.axis] = wave.steps.shift()!; if (!wave.steps.length) wave = null; }
+  applyPose();
+  glasses.tickImu();
+}, 100);
 const setHead = (p: number, y: number) => { head.p = p; head.y = y; applyPose(); };
 const ml = attachMouseLook(stage, () => head, setHead, {
   pitchLimit: 60, yawLimit: 180,
   onLockChange: (on) => { $('hint').textContent = on ? 'Mouse look ON. Esc = release. Keys work.' : 'Click = mouse look, Esc = release'; },
 });
 const headAct = (a: string) => {
-  if (a === 'nod') wave = { axis: 'p', amp: -25, t0: performance.now() };
-  else if (a === 'shake') wave = { axis: 'y', amp: 30, t0: performance.now() };
+  if (a === 'nod') wave = makeWave('p', -25);
+  else if (a === 'shake') wave = makeWave('y', 30);
   else if (a === 'centre') setHead(0, 0);
 };
 

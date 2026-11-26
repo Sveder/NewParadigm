@@ -37,6 +37,9 @@ export class Glasses {
   /** The head pose the IMU events report (pitch x, yaw y, roll z, in degrees). */
   pose = { x: 0, y: 0, z: 0 };
   imuEnabled = true;
+  /** true: an internal timer sends IMU events. false: the host calls tickImu() for every sample. */
+  autoImu = true;
+  private imuOn = false;
   onCall?: (method: string, data: unknown, result: unknown) => void;
 
   constructor(private canvas: HTMLCanvasElement, private emit: Emit, private storagePrefix = 'g2sim:') {
@@ -126,9 +129,14 @@ export class Glasses {
 
   private imu(d: { iMUReportEn?: number; reportFrq?: number }) {
     clearInterval(this.imuTimer);
-    if (!d.iMUReportEn || !this.imuEnabled) return !!d.iMUReportEn && this.imuEnabled;
-    this.imuTimer = window.setInterval(() => this.emitEvent('sysEvent', { eventType: 8, imuData: { ...this.pose } }), Math.max(50, d.reportFrq ?? 100));
-    return true;
+    this.imuOn = !!d.iMUReportEn && this.imuEnabled;
+    if (this.imuOn && this.autoImu) this.imuTimer = window.setInterval(() => this.tickImu(), Math.max(50, d.reportFrq ?? 100));
+    return this.imuOn;
+  }
+
+  /** Send one IMU sample with the current pose (when the app has turned the IMU on). */
+  tickImu() {
+    if (this.imuOn && this.imuEnabled) this.emitEvent('sysEvent', { eventType: 8, imuData: { ...this.pose } });
   }
 
   // ---------- input ----------
