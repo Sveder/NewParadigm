@@ -2,6 +2,7 @@
 // It walks every main flow, checks the glasses page after each step, and saves screenshots.
 // Usage: NODE_PATH=<dir with puppeteer> node tools/smoke.cjs [outdir]
 //   BASE=http://127.0.0.1:5174  SKIP_AI=1 (do not wait for the Claude suggestions)  SKIP_VOICE=1
+//   FLAKE_TEST=1 fakes a stale node on the 1st try of each phone click (=2: also the 2nd try, so the DOM-click fallback runs)
 // Exit 0 = every check passed. Needs the dev server (systemd --user newparadigm-dev).
 const puppeteer = require('puppeteer');
 const fs = require('fs'), os = require('os');
@@ -42,18 +43,62 @@ const tap = (after = 500) => key('Space', after);
 const dtap = (after = 600) => key('d', after);
 const head = async (pitch, yaw, settle = 1400) => { await p.evaluate((a, b) => window.g2sim.setHead(a, b), pitch, yaw); await sleep(settle); };
 const gesture = async (g, after = 2200) => { await p.evaluate((x) => window.g2sim.headAct(x), g); await sleep(after); };
-/** Move the list selection to the item that matches re, then tap. */
+/** Move the list selection to the item that matches re, check the selection, then tap.
+ *  The list can change under us (Claude suggestions arrive and replace the local ones), so the
+ *  index is read again after the moves, and the moves repeat until the selected item matches. */
 async function choose(re) {
-  const s = await pageState();
-  const l = s.lists[0];
-  if (!l) throw new Error('no list on the glasses page');
-  const idx = l.items.findIndex((x) => re.test(x));
-  if (idx < 0) throw new Error(`no list item ${re} in ${JSON.stringify(l.items)}`);
-  for (let i = l.sel; i < idx; i++) await key('s', 150);
-  for (let i = l.sel; i > idx; i--) await key('w', 150);
-  await tap();
+  let last = '';
+  for (let tryN = 0; tryN < 4; tryN++) {
+    const s = await pageState();
+    const l = s.lists[0];
+    if (!l) throw new Error('no list on the glasses page');
+    const idx = l.items.findIndex((x) => re.test(x));
+    if (idx < 0) throw new Error(`no list item ${re} in ${JSON.stringify(l.items)}`);
+    for (let i = l.sel; i < idx; i++) await key('s', 150);
+    for (let i = l.sel; i > idx; i--) await key('w', 150);
+    const s2 = await pageState();
+    const l2 = s2.lists[0];
+    if (l2 && re.test(l2.items[l2.sel] || '')) { await tap(); return; }
+    last = JSON.stringify(l2 && { items: l2.items, sel: l2.sel });
+    await sleep(400);
+  }
+  throw new Error(`list selection never reached ${re}: ${last}`);
 }
-const phoneClick = async (sel, after = 600) => { await app().click(sel); await sleep(after); };
+/** Retry an action on the phone frame when puppeteer loses the node or the frame
+ *  ("Node is detached from document", "not clickable or not an Element", "detached Frame").
+ *  The phone page re-renders its settings column, so a node handle can go stale between query and click. */
+const FLAKY = /detached|not clickable|not an Element|Execution context was destroyed|Cannot find context|No node found/i;
+async function retryFlaky(what, f, tries = 3) {
+  for (let i = 1; ; i++) {
+    try { return await f(i); }
+    catch (e) {
+      if (i >= tries || !FLAKY.test(String(e.message || e))) throw e;
+      console.log(`  retry ${i} ${what}: ${String(e.message || e).split('\n')[0].slice(0, 120)}`);
+      await sleep(300 * i);
+    }
+  }
+}
+/** Click a phone-page element. Each try re-queries the frame and the node.
+ *  Tries 1-2: a real mouse click. Last try: a DOM click, which needs no box on screen. */
+const phoneClick = async (sel, after = 600) => {
+  await retryFlaky('click ' + sel, async (i) => {
+    const fr = app();
+    // FLAKE_TEST=1: fake a stale node on the first try of every click, so the retry path runs.
+    if (process.env.FLAKE_TEST && i === 1) throw new Error('Node is detached from document (FLAKE_TEST)');
+    if (process.env.FLAKE_TEST === '2' && i === 2) throw new Error('Node is either not clickable or not an Element (FLAKE_TEST)');
+    if (i < 3) {
+      const h = await fr.waitForSelector(sel, { visible: true, timeout: 3000 });
+      await h.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await h.click();
+      await h.dispose().catch(() => {});
+    } else {
+      await fr.$eval(sel, (el) => el.click());
+    }
+  });
+  await sleep(after);
+};
+/** evaluate() in the phone frame, retried when the frame or its context is replaced. */
+const appEval = (fn, ...args) => retryFlaky('eval', () => app().evaluate(fn, ...args));
 async function shot(name) {
   const f = `${out}/${String(++shotN).padStart(2, '0')}-${name}.png`;
   await p.screenshot({ path: f });
@@ -118,7 +163,7 @@ const panelOf = (s, re) => s.texts.find((t) => /^p\d$/.test(t.name) && re.test(t
     await shot('pinned');
     await choose(/^Done$/);
     await head(0, 0);
-    const st = await app().evaluate(() => document.getElementById('status').textContent);
+    const st = await appEval(() => document.getElementById('status').textContent);
     if (!/Anchors \(4\/4\)/.test(st)) throw new Error('phone page does not list 4 anchors: ' + st.slice(0, 120));
   });
 
@@ -248,10 +293,19 @@ const panelOf = (s, re) => s.texts.find((t) => /^p\d$/.test(t.name) && re.test(t
 
   await step('layouts: save on phone, swipe menu on glasses, load', async () => {
     await head(0, 0);
-    await app().evaluate(() => { document.getElementById('lname').value = 'Desk'; });
-    await phoneClick('#lsave');
-    const st = await app().evaluate(() => document.getElementById('status').textContent);
-    if (!/Desk/.test(st)) throw new Error('layout not listed on the phone page');
+    // The phone page re-renders on every new message, which empties the name input. So type the
+    // name, click Save, and check the layout row (<b>Desk</b>, not the "Desk cat" label); repeat if needed.
+    let saved = false;
+    for (let i = 0; i < 3 && !saved; i++) {
+      await appEval(() => { document.getElementById('lname').value = 'Desk'; });
+      await phoneClick('#lsave', 300);
+      for (let j = 0; j < 8 && !saved; j++) {
+        saved = await appEval(() => /<b>Desk<\/b> \(/.test(document.getElementById('status').innerHTML));
+        if (!saved) await sleep(200);
+      }
+      if (!saved) console.log('  retry layout save: no Desk row yet');
+    }
+    if (!saved) throw new Error('layout not listed on the phone page');
     await key('w', 600);
     await waitText(/Layouts: swipe, tap = load/);
     await shot('layouts');
@@ -265,7 +319,7 @@ const panelOf = (s, re) => s.texts.find((t) => /^p\d$/.test(t.name) && re.test(t
     await dtap(400);
     await waitText(/Re-centred/, 2000);
     await shot('recentre');
-    const st = await app().evaluate(() => document.getElementById('status').textContent);
+    const st = await appEval(() => document.getElementById('status').textContent);
     if (!/Yaw offset \(re-centre\): 20°/.test(st)) throw new Error('offset not 20: ' + (st.match(/Yaw offset[^\n]*/) || [''])[0]);
     // Family was at yaw -30; with the new zero at 20, it is at head yaw -10.
     await sleep(1600);
