@@ -42,13 +42,14 @@ setWorld(new URLSearchParams(location.search).get('world') === 'photo' ? 'photo'
 new ResizeObserver(() => world3d.contentWindow?.postMessage(scaleMsg(), '*')).observe(lens);
 
 // Every fake sensor sample: move the world here, and send it to the app in the simulator.
-let lastPost = 0;
+let lastPost = 0, lastKey = '';
 const imu = startFakeImu(document.getElementById('fakeimu')!, (s) => {
   pan(s);
   world3d.contentWindow?.postMessage({ type: 'g2sim-pose', p: s.x, y: s.y, z: s.z }, '*');
-  const now = Date.now();
-  if (now - lastPost < 90) return;
-  lastPost = now;
+  // Post only a changed pose from a visible tab, so a still or hidden view does not hold the bus.
+  const now = Date.now(), key = `${s.x.toFixed(1)},${s.y.toFixed(1)},${s.z.toFixed(1)}`;
+  if (now - lastPost < 90 || key === lastKey || document.hidden) return;
+  lastPost = now; lastKey = key;
   fetch('/dev/pose', { method: 'POST', body: JSON.stringify(s) }).catch(() => {});
 });
 

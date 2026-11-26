@@ -47,7 +47,7 @@ let wave: { axis: 'p' | 'y'; steps: number[] } | null = null;
 const makeWave = (axis: 'p' | 'y', amp: number) => ({ axis, steps: Array.from({ length: 12 }, (_, i) => amp * Math.sin((i / 12) * 4 * Math.PI)) });
 let waveOff = { p: 0, y: 0 };
 const poseNow = () => ({ p: head.p + waveOff.p, y: head.y + waveOff.y, z: head.z });
-let lastPost = 0;
+let lastPost = 0, lastKey = '';
 const applyPose = () => {
   const o = poseNow();
   glasses.pose = { x: o.p, y: o.y, z: o.z };
@@ -59,8 +59,11 @@ const applyPose = () => {
     photo.style.transform = `translate(${tx}px, ${ty}px)`;
   }
   $('pose').textContent = `pitch ${o.p.toFixed(0)}°, yaw ${o.y.toFixed(0)}°`;
-  if (busBox.checked && performance.now() - lastPost > 90) {
-    lastPost = performance.now();
+  // Post only a changed pose from a visible tab: a still or hidden simulator must not hold the
+  // shared bus at its pose while another view (the official simulator's click look) moves it.
+  const key = `${o.p.toFixed(1)},${o.y.toFixed(1)},${o.z.toFixed(1)}`;
+  if (busBox.checked && key !== lastKey && !document.hidden && performance.now() - lastPost > 90) {
+    lastPost = performance.now(); lastKey = key;
     fetch('/dev/pose', { method: 'POST', body: JSON.stringify(glasses.pose) }).catch(() => {});
   }
 };
