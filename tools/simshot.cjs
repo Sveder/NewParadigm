@@ -1,6 +1,6 @@
 // Drive the browser simulator (/sim/) with headless Chrome and take screenshots.
 // Usage: NODE_PATH=<dir with puppeteer> node tools/simshot.cjs <outdir> '<steps json>'
-// Steps: {"wait":ms} {"key":"Space"} {"shot":"name"} {"eval":"js in the sim page"} {"appeval":"js in the app iframe"}
+// Steps: {"wait":ms} {"key":"Space"} {"keydown":"l"} {"keyup":"l"} {"shot":"name"} {"eval":"js in the sim page"} {"appeval":"js in the app iframe"}
 //        {"ls":{"k":"v"}} (localStorage before load) {"url":"/sim/?..."}
 const puppeteer = require('puppeteer');
 const [out, stepsJson] = process.argv.slice(2);
@@ -25,6 +25,8 @@ const base = process.env.BASE || 'http://127.0.0.1:5174';
     if (s.wait) await new Promise((r) => setTimeout(r, s.wait));
     if (s.key) { await p.keyboard.press(s.key); await new Promise((r) => setTimeout(r, s.after ?? 600)); }
     if (s.down) { await p.keyboard.down(s.down); await new Promise((r) => setTimeout(r, s.hold ?? 900)); await p.keyboard.up(s.down); await new Promise((r) => setTimeout(r, 600)); }
+    if (s.keydown) { await p.keyboard.down(s.keydown); await new Promise((r) => setTimeout(r, s.after ?? 300)); }
+    if (s.keyup) { await p.keyboard.up(s.keyup); await new Promise((r) => setTimeout(r, s.after ?? 600)); }
     if (s.eval) console.log('[eval]', JSON.stringify(await p.evaluate(s.eval)).slice(0, 400));
     if (s.appeval) console.log('[appeval]', JSON.stringify(await app().evaluate(s.appeval)).slice(0, 600));
     if (s.click) { await app().click(s.click); await new Promise((r) => setTimeout(r, s.after ?? 600)); }

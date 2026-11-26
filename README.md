@@ -74,6 +74,9 @@ On the home server it runs as `systemd --user newparadigm-sim`. The WebKitGTK in
 3. Glance: the pinned chats are panels fixed in the room. Turn the head: they slide.
 4. Look at a chat, nod (N): reply list. Tap a reply: the confirm screen. Tap again: sent. A nod never sends. Double tap or shake (M): cancel.
 5. Double tap: re-centre (straight ahead = yaw 0).
+6. Forward by look: look at a chat, hold the long press. Turn to another chat (thick frame), release:
+   the forward confirm screen. Tap = forward. Shake or double tap = cancel. In `/sim/`: hold L.
+   A host that sends no release event: a tap while carrying also drops the message.
 
 Known limits of the official simulator 0.9.5: it has no IMU (`imuControl` is rejected), so the
 head pose always comes from the bus. `createStartUpPageContainer` works once per app session; after

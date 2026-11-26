@@ -167,13 +167,19 @@ export class TelegramChatSource implements ChatSource {
   async lastMessages(chatId: string, n = 3): Promise<Message[]> {
     const ms = await this.c.getMessages(await this.entity(chatId), { limit: n });
     return ms.reverse().map((m) => ({
-      from: m.out ? 'You' : senderName(m.sender), text: m.message || '[media]', t: m.date * 1000, mine: m.out,
+      id: m.id, from: m.out ? 'You' : senderName(m.sender), text: m.message || '[media]', t: m.date * 1000, mine: m.out,
       fromId: m.senderId?.toString(), mentioned: m.mentioned, closeFriend: !!(m.sender as Api.User | undefined)?.closeFriend,
     }));
   }
 
   async send(chatId: string, text: string) {
     await this.c.sendMessage(await this.entity(chatId), { message: text });
+  }
+
+  async forward(fromChatId: string, m: Message, toChatId: string) {
+    const to = await this.entity(toChatId);
+    if (m.id) await this.c.forwardMessages(to, { messages: [m.id], fromPeer: await this.entity(fromChatId) });
+    else await this.c.sendMessage(to, { message: `Fwd ${m.from}: ${m.text}` });
   }
 
   unread(chatId: string) { return this.unreadN.get(chatId) ?? 0; }
@@ -190,7 +196,7 @@ export class TelegramChatSource implements ChatSource {
       if (!id) return;
       if (!m.out) this.unreadN.set(id, (this.unreadN.get(id) ?? 0) + 1);
       cb(id, {
-        from: m.out ? 'You' : senderName(m.sender), text: m.message || '[media]', t: m.date * 1000, mine: m.out,
+        id: m.id, from: m.out ? 'You' : senderName(m.sender), text: m.message || '[media]', t: m.date * 1000, mine: m.out,
         fromId: m.senderId?.toString(), mentioned: m.mentioned, closeFriend: !!(m.sender as Api.User | undefined)?.closeFriend,
       });
     };

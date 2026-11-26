@@ -3,6 +3,8 @@
 export type Chat = { id: string; name: string; unread?: number };
 export type Message = {
   from: string; text: string; t: number; mine?: boolean;
+  /** Message id in its chat (Telegram), needed for a real forward. */
+  id?: number;
   /** Sender id (for the priority filter: "always alert me for this person"). */
   fromId?: string;
   /** The message mentions me (Telegram sets this flag for @username and reply-to-me). */
@@ -18,6 +20,8 @@ export interface ChatSource {
   listChats(): Promise<Chat[]>;
   lastMessages(chatId: string, n?: number): Promise<Message[]>;
   send(chatId: string, text: string): Promise<void>;
+  /** Forward one message from one chat to another. */
+  forward(fromChatId: string, m: Message, toChatId: string): Promise<void>;
   /** Unread message count of a chat. */
   unread(chatId: string): number;
   /** Mark a chat as read (the user looked at it). */
@@ -92,6 +96,9 @@ export class MockChatSource implements ChatSource {
   async listChats() { return Object.entries(MOCK).map(([id, c]) => ({ id, name: c.name, unread: this.unread(id) })); }
   async lastMessages(chatId: string, n = 3) { return (this.msgs.get(chatId) ?? []).slice(-n); }
   async send(chatId: string, text: string) { this.push(chatId, { from: 'You', text, t: Date.now(), mine: true }); }
+  async forward(_from: string, m: Message, toChatId: string) {
+    this.push(toChatId, { from: 'You', text: `Fwd ${m.from}: ${m.text}`, t: Date.now(), mine: true });
+  }
   unread(chatId: string) { return this.unreadN.get(chatId) ?? 0; }
   async markRead(chatId: string) { this.unreadN.set(chatId, 0); }
   onMessage(cb: (id: string, m: Message) => void) { this.subs.add(cb); return () => { this.subs.delete(cb); }; }

@@ -150,7 +150,7 @@ async function main() {
   const now = () => ({ p: raw.x, y: raw.y - yawOffset });
 
   // ---------- state ----------
-  type Mode = 'login' | 'viewfinder' | 'pick' | 'after' | 'glance' | 'reply' | 'voice' | 'confirm' | 'layouts';
+  type Mode = 'login' | 'viewfinder' | 'pick' | 'after' | 'glance' | 'reply' | 'voice' | 'confirm' | 'layouts' | 'fwdconfirm';
   let mode: Mode = 'glance';
   let pending: { pitch: number; yaw: number } | null = null;
   let focus: Anchor | null = null;
@@ -303,6 +303,71 @@ async function main() {
     });
   };
 
+  // ---------- forward by look (D4) ----------
+  // Long press on a chat in the glance view picks up its newest message ("carrying").
+  // The user turns the head to another placed chat (it gets a thick frame) and releases.
+  // A confirm page follows; only a tap forwards. Shake or double tap cancels at any step.
+  // A tap while carrying also drops (for a host that sends no release event).
+  const CARRY_MAX_MS = 20000;
+  let carry: { from: Anchor; msg: Message; until: number } | null = null;
+  let fwdTo: Anchor | null = null;
+  // The official simulator's "Long Press" button sends the press and the release together.
+  // A release this soon after the press is not a drop: the user then drops with a tap.
+  const QUICK_RELEASE_MS = 400;
+  let pressAt = 0;
+  async function startCarry(a: Anchor) {
+    const msgs = await chats.lastMessages(a.chatId, 8);
+    const msg = msgs.filter((m) => !m.mine).pop() ?? msgs[msgs.length - 1];
+    if (!msg) { toast = `${a.name}: no message to forward.`; toastUntil = Date.now() + 1500; return; }
+    carry = { from: a, msg, until: Date.now() + CARRY_MAX_MS };
+    log(`carry: ${a.name} / ${msg.from}: ${msg.text}`);
+    glanceKey = '';
+    refreshGlance();
+  }
+  const cancelCarry = (why = 'Not forwarded.') => {
+    if (!carry && mode !== 'fwdconfirm') return;
+    carry = null; fwdTo = null;
+    log('forward cancelled');
+    toast = why; toastUntil = Date.now() + 1500;
+    toGlance();
+  };
+  const dropCarry = () => {
+    if (!carry) return;
+    const to = focus;
+    if (!to || !isChat(to) || to.chatId === carry.from.chatId) {
+      cancelCarry('Not forwarded.\nLook at another chat,\nthen release.');
+      return;
+    }
+    toFwdConfirm(to);
+  };
+  const toFwdConfirm = (to: Anchor) => {
+    mode = 'fwdconfirm';
+    fwdTo = to;
+    confirmAt = Date.now();
+    const m = carry!.msg;
+    return disp.show('fwdconfirm', {
+      containerTotalNum: 1,
+      textObject: [txt(1, 'fwd', 48, 40, 480, 208,
+        `Forward to ${cut(to.name, 24)}:\n\n${cut(m.from, 14)}: "${cut(m.text, 60)}"\nfrom ${cut(carry!.from.name, 20)}\n\nTap = forward    Double tap = cancel`,
+        { borderWidth: 2, borderColor: 13, borderRadius: 10, paddingLength: 12, isEventCapture: 1 })],
+    });
+  };
+  const doForward = async () => {
+    if (!carry || !fwdTo) return;
+    const { from, msg } = carry, to = fwdTo;
+    carry = null; fwdTo = null;
+    try {
+      await chats.forward(from.chatId, msg, to.chatId);
+      log(`forwarded ${from.name} -> ${to.name}: ${msg.text}`);
+      toast = `Forwarded to ${to.name}.`;
+    } catch (e) {
+      log('forward failed: ' + String(e).slice(0, 80));
+      toast = 'Forward failed.';
+    }
+    toastUntil = Date.now() + 1500;
+    toGlance();
+  };
+
   // ---------- other panel types (behind PanelSource) ----------
   let stockSyms = ((await getItem('newparadigm.stocks')) || 'AAPL,MSFT,NVDA').split(',').filter(Boolean);
   let icsUrl = await getItem('newparadigm.ics');
@@ -367,6 +432,7 @@ async function main() {
       focus = best;
       if (focus) prefetch(focus);
     }
+    if (carry && Date.now() > carry.until) { cancelCarry('Not forwarded (time out).'); return; }
     // Looking at a chat for 1.5 s marks it read.
     if (focus?.chatId !== focusId) { focusId = focus?.chatId ?? ''; focusSince = Date.now(); }
     else if (focus && chats.unread(focus.chatId) && Date.now() - focusSince > 1500) { chats.markRead(focus.chatId); renderStatus(); }
@@ -391,12 +457,17 @@ async function main() {
       for (const a of order) {
         const isFocus = focus?.chatId === a.chatId;
         const alertOn = !!alert && Date.now() < alert.until;
-        const body = (panelText.get(a.chatId) ?? a.name) + (isFocus && alertOn ? '\nNod = reply to ' + cut(alert!.name, 14) : isFocus && isChat(a) ? '\nNod = reply' : '');
+        const isTarget = !!carry && isFocus && isChat(a) && a.chatId !== carry.from.chatId;
+        const body = (panelText.get(a.chatId) ?? a.name) + (carry
+          ? (isTarget ? '\n>> Release = forward here' : isFocus ? '\nTurn to another chat' : '')
+          : isFocus && alertOn ? '\nNod = reply to ' + cut(alert!.name, 14) : isFocus && isChat(a) ? '\nNod = reply' : '');
         const pl = place(a.pitch, a.yaw, v, body);
         if (pl.onScreen && hit(pl)) continue;
         if (pl.onScreen && panels.length < 4) {
           const id = panels.length + 1;
-          panels.push(txt(id, 'p' + id, pl.x, pl.y, pl.w, pl.h, pl.content, isFocus
+          panels.push(txt(id, 'p' + id, pl.x, pl.y, pl.w, pl.h, pl.content, isTarget
+            ? { borderWidth: 5, borderColor: 15, borderRadius: 4, paddingLength: 9 }
+            : isFocus
             ? { borderWidth: 2, borderColor: 15, borderRadius: 12, paddingLength: 12 }
             : { borderWidth: 1, borderColor: 7, borderRadius: 12, paddingLength: 12 }));
         } else {
@@ -420,6 +491,11 @@ async function main() {
     if (alert && Date.now() < alert.until && Date.now() >= toastUntil) {
       hints.ht = cut(alert.text, 36);
       if (shiverChat === alert.chatId && Date.now() < shiverUntil) shiverSide = 'ht';
+    }
+    // Carrying a message: the top line shows it, the bottom line shows how to cancel.
+    if (carry && Date.now() >= toastUntil) {
+      hints.ht = cut(`Carrying ${carry.msg.from}: ${carry.msg.text}`, 36);
+      if (!hints.hb) hints.hb = 'Release/tap = drop, shake = cancel';
     }
     // Shiver: the arrow toward a chat with a new message jumps 8 px back and forth for 1.2 s.
     const sh = (side: string) => (side === shiverSide && Date.now() < shiverUntil ? (Math.floor(Date.now() / SLIDE_MS) % 2 ? 8 : -8) : 0);
@@ -683,7 +759,9 @@ async function main() {
   const detect = makeGestureDetector((gst) => {
     log('gesture: ' + gst + ' in ' + mode);
     // While a priority alert shows, a nod answers the alert (it is the newest, most urgent message).
-    if (mode === 'glance' && gst === 'nod' && alert && Date.now() < alert.until) {
+    if (mode === 'glance' && carry) { if (gst === 'shake') cancelCarry(); }
+    else if (mode === 'fwdconfirm') { if (gst === 'shake') cancelCarry(); else log('nod on forward confirm: ignored (tap = forward)'); }
+    else if (mode === 'glance' && gst === 'nod' && alert && Date.now() < alert.until) {
       const a = alert; alert = null;
       chatList.find((c) => c.id === a.chatId) ?? chatList.push({ id: a.chatId, name: a.name });
       toReply({ chatId: a.chatId, name: a.name, pitch: 0, yaw: 0 });
@@ -756,7 +834,23 @@ async function main() {
       else if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) stopVoice(false);
       return;
     }
-    if (type === OsEventTypeList.LONG_PRESS_EVENT) { toViewfinder(); return; }
+    // Long press on a chat in the glance view = pick up its newest message (forward by look).
+    // Long press anywhere else = setup.
+    if (type === OsEventTypeList.LONG_PRESS_EVENT) {
+      if (mode === 'glance' && !carry && focus && isChat(focus)) { pressAt = Date.now(); startCarry(focus); }
+      else if (!carry && mode !== 'fwdconfirm') toViewfinder();
+      return;
+    }
+    if (type === OsEventTypeList.LONG_PRESS_RELEASE_EVENT) {
+      if (mode === 'glance' && carry) { if (Date.now() - pressAt < QUICK_RELEASE_MS) log('quick release: keep carrying, tap = drop'); else dropCarry(); }
+      return;
+    }
+    if (carry || mode === 'fwdconfirm') {
+      if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) cancelCarry();
+      else if (type === OsEventTypeList.CLICK_EVENT && mode === 'glance') dropCarry();
+      else if (type === OsEventTypeList.CLICK_EVENT && Date.now() - confirmAt > 600) doForward();
+      return;
+    }
     if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) {
       if (mode === 'viewfinder' && anchors.length) toGlance();
       else if (mode === 'glance') recentre();
