@@ -107,9 +107,12 @@ class Display {
 
 const txt = (id: number, name: string, x: number, y: number, w: number, h: number, content: string, extra: Partial<TextContainerProperty> = {}) =>
   new TextContainerProperty({ containerID: id, containerName: name, xPosition: x, yPosition: y, width: w, height: h, content, isEventCapture: 0, ...extra });
+const LIST_ROW_H = 40;   // one list row on the G2 display, measured in the simulator
 const list = (id: number, name: string, x: number, y: number, w: number, h: number, items: string[]) =>
   new ListContainerProperty({
-    containerID: id, containerName: name, xPosition: x, yPosition: y, width: w, height: h, isEventCapture: 1,
+    containerID: id, containerName: name, xPosition: x, yPosition: y, width: w,
+    // A short list is drawn centred in its box: fit the box to the items, so they start under the title.
+    height: Math.min(h, items.length * LIST_ROW_H + 8), isEventCapture: 1,
     itemContainer: new ListItemContainerProperty({ itemCount: items.length, itemName: items }),
   });
 
@@ -125,6 +128,16 @@ const SLIDE_MS = 200;   // slide frame period: 5 fps is enough for now
 /** HTML escape: chat names and messages come from Telegram and are untrusted. */
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+/** A head direction in words: "straight ahead", "30° left", "30° right, 25° up". Yaw < 0 = left, pitch > 0 = up. */
+const where = (p: number, y: number) => {
+  const P = Math.round(p), Y = Math.round(y);
+  const parts = [Y ? `${Math.abs(Y)}° ${Y < 0 ? 'left' : 'right'}` : '', P ? `${Math.abs(P)}° ${P > 0 ? 'up' : 'down'}` : ''].filter(Boolean);
+  return parts.length ? parts.join(', ') : 'straight ahead';
+};
+// Screen layout for the list screens: a title row with a margin, then the list.
+const TITLE = { x: 16, y: 6, w: 544, h: 36 } as const;
+const LIST = { x: 8, y: 48, w: 560, h: 236 } as const;
+const title = (content: string, h: number = TITLE.h) => txt(1, 'title', TITLE.x, TITLE.y, TITLE.w, h, content);
 
 async function main() {
   log('waiting for the Even app bridge...');
@@ -168,9 +181,9 @@ async function main() {
     return disp.show('viewfinder', {
       containerTotalNum: 3,
       textObject: [
-        txt(1, 'vftop', 0, 0, 576, 40, `Look at a spot. Tap = put a chat here (${anchors.length + 1}/${MAX_ANCHORS})`),
+        txt(1, 'vftop', TITLE.x, TITLE.y, TITLE.w, TITLE.h, `Look at a spot. Tap = put a chat here (${anchors.length + 1}/${MAX_ANCHORS})`),
         txt(2, 'vf', 148, 42, 280, 150, SQUIGGLE[0], { borderWidth: 2, borderColor: 13, borderRadius: 10, paddingLength: 10, isEventCapture: 1 }),
-        txt(3, 'vfbot', 0, 196, 576, 92, `p${Math.round(g.p)} y${Math.round(g.y)}\n${pinnedLine()}` + (anchors.length ? '\nDouble tap = done' : '')),
+        txt(3, 'vfbot', TITLE.x, 200, TITLE.w, 88, `You look: ${where(g.p, g.y)}\n${pinnedLine()}` + (anchors.length ? '\nDouble tap = done' : '')),
       ],
     });
   };
@@ -184,8 +197,8 @@ async function main() {
     const items = pickList.map((c) => cut(used.has(c.id) ? c.name + ' (move here)' : c.name, 40)).concat('Cancel');
     return disp.show('pick', {
       containerTotalNum: 2,
-      textObject: [txt(1, 'title', 0, 0, 576, 40, `Chat for p${Math.round(pending!.pitch)} y${Math.round(pending!.yaw)}? Swipe, tap`)],
-      listObject: [list(2, 'chats', 0, 44, 576, 244, items)],
+      textObject: [title(`Pick a chat for ${where(pending!.pitch, pending!.yaw)}. Swipe, tap`)],
+      listObject: [list(2, 'chats', LIST.x, LIST.y, LIST.w, LIST.h, items)],
     });
   };
 
@@ -194,8 +207,8 @@ async function main() {
     const items = anchors.length < MAX_ANCHORS ? ['Place another', 'Done'] : ['Done'];
     return disp.show('after', {
       containerTotalNum: 2,
-      textObject: [txt(1, 'title', 0, 0, 576, 80, `${placed} is pinned here.\n${pinnedLine()}`)],
-      listObject: [list(2, 'next', 0, 88, 576, 200, items)],
+      textObject: [title(`${cut(placed, 24)} is pinned here.\n${cut(pinnedLine(), 60)}`, 76)],
+      listObject: [list(2, 'next', LIST.x, 92, LIST.w, 192, items)],
     });
   };
 
@@ -239,8 +252,8 @@ async function main() {
     const tag = !s || s.source === 'loading' ? ' (thinking...)' : s.source === 'canned' ? '' : ' (AI)';
     return disp.show('reply', {
       containerTotalNum: 2,
-      textObject: [txt(1, 'title', 0, 0, 576, 40, `Reply to ${a.name}${tag}`)],
-      listObject: [list(2, 'replies', 0, 44, 576, 244, replyItems.concat(VOICE_ITEM, 'Cancel'))],
+      textObject: [title(`Reply to ${cut(a.name, 28)}${tag}`)],
+      listObject: [list(2, 'replies', LIST.x, LIST.y, LIST.w, LIST.h, replyItems.concat(VOICE_ITEM, 'Cancel'))],
     });
   };
   const toReply = (a: Anchor) => {
@@ -462,7 +475,7 @@ async function main() {
       // A toast is fixed to the display centre, not to the room.
       panels.push(txt(1, 'p1', 123, 56, PANEL_W, PANEL_H, toast, { borderWidth: 2, borderColor: 15, borderRadius: 12, paddingLength: 12 }));
     } else if (!anchors.length) {
-      panels.push(txt(1, 'p1', 123, 56, PANEL_W, PANEL_H, 'No chats placed.\nLong press = setup.'));
+      panels.push(txt(1, 'p1', 123, 56, PANEL_W, PANEL_H, 'No chats placed yet.\n\nLong press = setup.', { borderWidth: 1, borderColor: 7, borderRadius: 12, paddingLength: 12 }));
     } else {
       let near: { a: Anchor; d: number; cx: number; cy: number } | null = null;
       let unreadNear: { a: Anchor; d: number; cx: number; cy: number; n: number } | null = null;
@@ -551,7 +564,7 @@ async function main() {
       frame = (frame + 1) % SQUIGGLE.length;
       const g = now();
       disp.text(2, 'vf', SQUIGGLE[frame]);
-      disp.text(3, 'vfbot', `p${Math.round(g.p)} y${Math.round(g.y)}\n${pinnedLine()}` + (anchors.length ? '\nDouble tap = done' : ''));
+      disp.text(3, 'vfbot', `You look: ${where(g.p, g.y)}\n${pinnedLine()}` + (anchors.length ? '\nDouble tap = done' : ''));
     }
   }, 450);
   const onChatMessage = async (id: string, m?: Message) => {
@@ -744,8 +757,8 @@ async function main() {
     layoutItems = Object.keys(layouts);
     return disp.show('layouts', {
       containerTotalNum: 2,
-      textObject: [txt(1, 'title', 0, 0, 576, 40, layoutItems.length ? 'Layouts: swipe, tap = load' : 'No saved layouts. Save one on the phone.')],
-      listObject: [list(2, 'layouts', 0, 44, 576, 244, layoutItems.concat('Setup (place chats)', 'Cancel'))],
+      textObject: [title(layoutItems.length ? 'Layouts: swipe, tap = load' : 'No saved layouts. Save one on the phone.')],
+      listObject: [list(2, 'layouts', LIST.x, LIST.y, LIST.w, LIST.h, layoutItems.concat('Setup (place chats)', 'Cancel'))],
     });
   };
   async function useLayout(name: string) {
@@ -780,7 +793,7 @@ async function main() {
   const recentre = () => {
     yawOffset = raw.y;
     log(`re-centre: yaw offset ${Math.round(yawOffset)}`);
-    toast = 'Re-centred.\nStraight ahead = yaw 0'; toastUntil = Date.now() + 1500;
+    toast = 'Re-centred.\nYou look straight ahead now.'; toastUntil = Date.now() + 1500;
     renderStatus();
     if (mode === 'glance') refreshGlance();
   };

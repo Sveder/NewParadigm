@@ -100,20 +100,20 @@ const panelOf = (s, re) => s.texts.find((t) => /^p\d$/.test(t.name) && re.test(t
 
   await step('setup: pin Family left, Work right, Stocks up, Calendar down', async () => {
     await head(0, -30);
-    await tap(); await waitText(/Chat for p0 y-30/);
+    await tap(); await waitText(/Pick a chat for 30° left/);
     await shot('pick');
     await choose(/^Family$/); await waitText(/Family is pinned here/);
     await choose(/Place another/); await waitText(/Look at a spot/);
     await head(0, 30);
-    await tap(); await waitText(/Chat for p0 y30/);
+    await tap(); await waitText(/Pick a chat for 30° right/);
     await choose(/^Work$/); await waitText(/Work is pinned here/);
     await choose(/Place another/); await waitText(/Look at a spot/);
     await head(25, 0);
-    await tap(); await waitText(/Chat for p25 y0/);
+    await tap(); await waitText(/Pick a chat for 25° up/);
     await choose(/^Stocks \(panel\)$/); await waitText(/Stocks is pinned here/);
     await choose(/Place another/); await waitText(/Look at a spot/);
     await head(-25, 0);
-    await tap(); await waitText(/Chat for p-25 y0/);
+    await tap(); await waitText(/Pick a chat for 25° down/);
     await choose(/^Calendar \(panel\)$/); await waitText(/Calendar is pinned here/);
     await shot('pinned');
     await choose(/^Done$/);
