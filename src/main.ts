@@ -53,14 +53,24 @@ class Display {
     this.shown.clear();
     for (const t of page.textObject ?? []) this.shown.set(t.containerName!, t.content ?? '');
     return this.run(async () => {
+      // The host accepts createStartUpPageContainer once per app session. A page reload (Vite
+      // reload, F5) keeps the session, and a second call returns 1 (invalid). sessionStorage
+      // survives a reload but not an app restart, so it tells the two cases apart.
       if (this.first) {
         this.first = false;
-        const r = await this.bridge.createStartUpPageContainer(new CreateStartUpPageContainer(page));
-        if (r === StartUpPageCreateResult.success) return;
-        log('startup page: ' + r + ', rebuild instead');
+        let started = false;
+        try { started = sessionStorage.getItem('np-startup') === '1'; } catch { /* no storage */ }
+        if (!started) {
+          const r = await this.bridge.createStartUpPageContainer(new CreateStartUpPageContainer(page));
+          if (r === StartUpPageCreateResult.success) { try { sessionStorage.setItem('np-startup', '1'); } catch { /* */ } return; }
+          log('startup page: ' + r + ' (' + StartUpPageCreateResult[r] + '), rebuild instead');
+        }
       }
       const ok = await this.bridge.rebuildPageContainer(new RebuildPageContainer(page));
-      if (!ok) log('rebuild failed: ' + name);
+      if (ok) return;
+      // A new host session with an old sessionStorage flag: no startup page yet. Make one.
+      const r = await this.bridge.createStartUpPageContainer(new CreateStartUpPageContainer(page));
+      if (r !== StartUpPageCreateResult.success) log('rebuild failed: ' + name + ', startup page: ' + r);
     });
   }
 
@@ -365,7 +375,7 @@ async function main() {
     } catch { /* no dev server */ }
   }, 100);
   bridge.imuControl(true, ImuReportPace.P100).then(
-    (r) => log('real IMU on: ' + r), (e) => log('real IMU not available: ' + e));
+    (r) => log('real IMU on: ' + r), (e) => log('real IMU: not in this host, fake head sensor on (' + String(e).slice(0, 40) + '...)'));
 
   // ---------- touch input (ring / temple) ----------
   bridge.onEvenHubEvent(async (event) => {
