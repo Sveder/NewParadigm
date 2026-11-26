@@ -26,5 +26,18 @@
       });
     },
   };
+  // After a click on the phone page, the iframe has the keyboard focus. Send the simulator keys
+  // (W S Space Enter D L N H C, arrows) to the simulator page, so the glasses keys still work.
+  // Keys in a text field stay here. preventDefault stops Space from clicking the focused button again.
+  var SIMKEYS = /^(w|s|d|l|n|h|c| |enter|arrowup|arrowdown|arrowleft|arrowright)$/;
+  ['keydown', 'keyup'].forEach(function (type) {
+    window.addEventListener(type, function (e) {
+      var t = e.target, tag = t && t.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || (t && t.isContentEditable)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || !SIMKEYS.test(e.key.toLowerCase())) return;
+      e.preventDefault();
+      window.parent.postMessage({ g2sim: 'key', type: type, key: e.key, repeat: e.repeat }, '*');
+    });
+  });
   console.log('[g2sim] browser simulator bridge on');
 })();

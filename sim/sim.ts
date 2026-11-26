@@ -132,20 +132,30 @@ const lp = $('lp');
 lp.addEventListener('pointerdown', () => { lp.classList.add('on'); press('long_press'); });
 lp.addEventListener('pointerup', () => { lp.classList.remove('on'); press('long_press_release'); });
 let lHeld = false;
-window.addEventListener('keydown', (e) => {
-  if ((e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'SELECT') return;
-  const k = e.key.toLowerCase();
+const onKeyDown = (key: string, repeat: boolean, prevent: () => void) => {
+  const k = key.toLowerCase();
   const map: Record<string, () => void> = {
     w: () => press('up'), s: () => press('down'), ' ': () => press('click'), enter: () => press('click'),
     d: () => press('double_click'), n: () => headAct('nod'), h: () => headAct('shake'), c: () => headAct('centre'),
     arrowup: () => setHead(Math.min(60, head.p + 5), head.y), arrowdown: () => setHead(Math.max(-60, head.p - 5), head.y),
     arrowleft: () => setHead(head.p, ((head.y - 5 + 540) % 360) - 180), arrowright: () => setHead(head.p, ((head.y + 5 + 540) % 360) - 180),
   };
-  if (k === 'l') { if (!lHeld) { lHeld = true; lp.classList.add('on'); press('long_press'); } e.preventDefault(); return; }
-  if (map[k] && !e.repeat) { map[k](); e.preventDefault(); }
+  if (k === 'l') { if (!lHeld) { lHeld = true; lp.classList.add('on'); press('long_press'); } prevent(); return; }
+  if (map[k] && !repeat) { map[k](); prevent(); }
+};
+const onKeyUp = (key: string) => {
+  if (key.toLowerCase() === 'l' && lHeld) { lHeld = false; lp.classList.remove('on'); press('long_press_release'); }
+};
+window.addEventListener('keydown', (e) => {
+  if ((e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'SELECT') return;
+  onKeyDown(e.key, e.repeat, () => e.preventDefault());
 });
-window.addEventListener('keyup', (e) => {
-  if (e.key.toLowerCase() === 'l' && lHeld) { lHeld = false; lp.classList.remove('on'); press('long_press_release'); }
+window.addEventListener('keyup', (e) => onKeyUp(e.key));
+// Keys pressed while the phone iframe has the focus (shim.js sends them here).
+window.addEventListener('message', (e) => {
+  const m = e.data;
+  if (e.source !== phone.contentWindow || m?.g2sim !== 'key') return;
+  if (m.type === 'keydown') onKeyDown(String(m.key), !!m.repeat, () => {}); else onKeyUp(String(m.key));
 });
 imuBox.addEventListener('change', () => { glasses.imuEnabled = imuBox.checked; });
 glasses.imuEnabled = imuBox.checked;

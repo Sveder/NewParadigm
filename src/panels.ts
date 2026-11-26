@@ -65,7 +65,7 @@ function fmt(e: CalEvent, now = new Date()) {
   const d = new Date(e.start); d.setHours(0, 0, 0, 0);
   const t = new Date(now); t.setHours(0, 0, 0, 0);
   const days = Math.round((+d - +t) / 86400000);
-  const day = days === 0 ? '' : days === 1 ? 'Tom ' : days < 7 ? e.start.toDateString().slice(0, 3) + ' ' : e.start.toDateString().slice(4, 10) + ' ';
+  const day = days === 0 ? '' : days === 1 ? 'Tmrw ' : days < 7 ? e.start.toDateString().slice(0, 3) + ' ' : e.start.toDateString().slice(4, 10) + ' ';
   return `${day}${e.allDay ? 'all day' : hhmm(e.start)} ${e.title}`;
 }
 

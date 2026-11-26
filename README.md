@@ -21,6 +21,17 @@ Three ways to see the app:
 3. **Room view:** `http://<host>:5174/view.html` shows the official simulator's display (through the
    automation API) over the 3D room or the room photo, with mouse look.
 
+## Smoke test
+
+`tools/smoke.sh [outdir]` drives the browser simulator (`/sim/`) in Demo mode with headless Chrome
+and checks the glasses page after each step: setup and pinning, sliding panels, stocks and
+calendar panels, unread arrow and shiver, priority alert, Claude suggestions (one small real call),
+send safety (a nod or a fast tap never sends; shake cancels), voice reply (test clip to
+faster-whisper), saved layouts, re-centre, the login QR preview, forward by look. It saves a full
+screenshot and the glasses display for each step, and exits 1 on any failure. Needs the dev server
+and puppeteer (`PUPPETEER_DIR`). `SKIP_AI=1` and `SKIP_VOICE=1` skip the two server calls.
+Unit test: `node tools/test-cat.ts`. Manifest: `npm run check:manifest`.
+
 ## Official simulator: 3D room and click look
 
 `public/dev-tools/glasses-room.js` runs inside the glasses panel of the official simulator
@@ -108,6 +119,9 @@ and no bot sit in the middle. `src/telegram.ts` holds the login and `TelegramCha
   tokens; tap = new code.
 - **Phone page**: the same QR (dark on light) for a second device, or phone number + code.
 - **Demo mode**: double tap on the login screen, or the "Demo mode" button. Fixed chats, no network.
+- **Login QR preview**: the phone page button "Preview login QR (demo)" shows the login screen on the
+  glasses with a sample code (`tg://login?token=DEMO-PREVIEW-...`), with no call to Telegram. It works
+  in a build with no api_id. Double tap = back.
 - The session string is stored only with `bridge.setLocalStorage` (plus `localStorage` on the dev
   server). It is never logged. GramJS logging is off.
 - api_id / api_hash: `.telegram.env` (`TG_API_ID`, `TG_API_HASH`) or `.env.local`

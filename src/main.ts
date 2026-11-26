@@ -598,12 +598,18 @@ async function main() {
   let waitPw: ((pw: string) => void) | null = null;
   let qrStyle = (await getItem('newparadigm.qrstyle')) || 'light';   // 'light' = light modules on dark
   let waitCode: ((code: string) => void) | null = null;
+  // Demo preview of the login QR on the glasses: a sample code, no call to Telegram.
+  // It works in a build with no api_id, so the simulators and the demo video can show the screen.
+  let demoQr = false;
+  const DEMO_QR_URL = 'tg://login?token=DEMO-PREVIEW-NOT-A-REAL-TOKEN';
+  const showDemoQr = () => { demoQr = true; loginMsg = 'Login QR preview: a sample code, not a real login. Double tap on the glasses = back.'; qrUrl = DEMO_QR_URL; toLogin(); };
+  const endDemoQr = () => { demoQr = false; qrUrl = ''; loginMsg = cfg ? '' : 'No Telegram api_id in this build. Demo mode only.'; renderLogin(); return anchors.length ? toGlance() : toViewfinder(); };
   const QR_MAX_MS = 4 * 60000;   // stop asking Telegram for new tokens after 4 minutes
   const errText = (e: unknown) => String((e as { errorMessage?: string })?.errorMessage ?? (e as Error)?.message ?? e).slice(0, 80);
 
   const toLogin = (note = '') => {
     mode = 'login';
-    const right = note || 'Telegram login\n\nPhone: Telegram >\nSettings > Devices >\nLink Desktop Device.\nPoint it at this lens.\n\nDouble tap = demo';
+    const right = note || (demoQr ? 'Telegram login\n(sample code)' : 'Telegram login') + '\n\nPhone: Telegram >\nSettings > Devices >\nLink Desktop Device.\nPoint it at this lens.\n\n' + (demoQr ? 'Double tap = back' : 'Double tap = demo');
     const p = disp.show('login', {
       containerTotalNum: 3,
       imageObject: [0, 1].map((i) => new ImageContainerProperty({
@@ -707,6 +713,7 @@ async function main() {
       (cfg && !on ? '<div><button id="qrgo">QR on glasses</button><button id="phonego">Use phone number</button></div><div id="phonebox" hidden><input id="phone" type="tel" placeholder="+1 555 0100"><button id="sendcode">Send code</button></div>' : '') +
       (cfg && !on ? `<p class="keys">QR style on the glasses: <select id="qrstyle"><option value="light">light on dark (default)</option><option value="dark">dark on light (if the iPhone cannot read it)</option></select></p>` : '') +
       (on ? '<button id="logout">Log out</button>' : '') +
+      (!on ? '<button id="qrdemo">Preview login QR (demo)</button>' : '') +
       (chats.kind !== 'demo' || cfg ? '<button id="demo">Demo mode</button>' : '');
     if (loginMsg) loginEl.querySelector('#loginmsg')!.textContent = loginMsg;
     if (qrUrl) {
@@ -725,6 +732,7 @@ async function main() {
     on_('codego', () => { const v = (loginEl.querySelector('#code') as HTMLInputElement).value.trim(); if (v && waitCode) { const f = waitCode; waitCode = null; f(v); renderLogin(); } });
     on_('pwgo', () => { const v = (loginEl.querySelector('#pw') as HTMLInputElement).value; if (v && waitPw) { const f = waitPw; waitPw = null; loginMsg = 'Checking the password...'; f(v); renderLogin(); } });
     on_('logout', () => logout());
+    on_('qrdemo', () => { if (!demoQr) showDemoQr(); });
     on_('demo', () => useDemo());
   }
 
@@ -857,6 +865,7 @@ async function main() {
     log(`event ${OsEventTypeList[type] ?? type} in ${mode}` + (event.listEvent ? ' item ' + event.listEvent.currentSelectItemIndex : ''));
 
     if (mode === 'login') {
+      if (demoQr) { if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) endDemoQr(); return; }
       if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) useDemo();
       else if (type === OsEventTypeList.CLICK_EVENT && !qrUrl && !waitPw) startQrLogin();
       return;
@@ -976,7 +985,7 @@ async function main() {
     }));
     statusEl.querySelector('#fakemsg')?.addEventListener('click', () => {
       // A new message in a placed chat that is not in view (else any chat).
-      const off = anchors.filter((a) => a.chatId !== focus?.chatId);
+      const off = anchors.filter((a) => isChat(a) && a.chatId !== focus?.chatId);   // a panel (stocks, calendar) has no messages
       (chats as MockChatSource).randomIncoming(off.length ? off[Math.floor(Math.random() * off.length)].chatId : undefined);
     });
     statusEl.querySelector('#reset')!.addEventListener('click', async () => {
