@@ -14,6 +14,7 @@ export const PX_PER_DEG = Number(q.get('ppd')) || 12;
 export const CLIP_MODE: 'hard' | 'soft' = q.get('clip') === 'soft' ? 'soft' : 'hard';
 
 export const PANEL_W = 330, PANEL_H = 176;
+const PANEL_W0 = PANEL_W, PANEL_H0 = PANEL_H;
 const LINE_PX = 27, CHAR_PX = 11;   // measured on the simulator font (approximate)
 const MIN_VISIBLE = 48;             // less than this many pixels in view = off screen
 
@@ -28,7 +29,7 @@ export function project(pitch: number, yaw: number, head: { p: number; y: number
 }
 
 /** The panel rectangle for a pinned chat, clipped to the display. */
-export function place(pitch: number, yaw: number, head: { p: number; y: number }, content: string): Placed {
+export function place(pitch: number, yaw: number, head: { p: number; y: number }, content: string, PANEL_W = PANEL_W0, PANEL_H = PANEL_H0): Placed {
   const { cx, cy } = project(pitch, yaw, head);
   let x = Math.round(cx - PANEL_W / 2), y = Math.round(cy - PANEL_H / 2);
   // Snap to 4 px, so a tiny head tremor does not rebuild the page.

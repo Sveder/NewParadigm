@@ -23,6 +23,7 @@ import { CANNED, DevServerSuggestions, type SuggestionSource } from './suggest';
 import { Recorder, DevServerStt, type SttSource } from './voice';
 import { loadLayouts, saveLayout, deleteLayout, type Layouts } from './layouts';
 import { QuotesPanel, CalendarPanel, type PanelSource } from './panels';
+import { DeskCat, CAT_ID, newCatYaw } from './cat';
 import { qrTiles, qrCanvas, QR_TILE_W, QR_TILE_H } from './qr';
 import { place, edgeHint, PANEL_W, PANEL_H } from './slide';
 import { angDist, loadAnchors, saveAnchors, MAX_ANCHORS, ZONE_DEG, ZONE_EXIT_DEG, type Anchor } from './anchors';
@@ -378,7 +379,15 @@ async function main() {
     if (calP.url !== icsUrl) calP.setUrl(icsUrl);
     return [quotesP, calP];
   };
-  const isChat = (a: Anchor) => !a.chatId.startsWith('panel:');
+  const isChat = (a: Anchor) => !a.chatId.startsWith('panel:') && a.chatId !== CAT_ID;
+
+  // ---------- desk cat (an extra anchor near the floor, not one of the 4 panels) ----------
+  let catOn = (await getItem('newparadigm.cat')) !== '0';   // setting, on by default
+  const cat = new DeskCat(Number(await getItem('newparadigm.catyaw')) || 15);
+  const catAnchor = (): Anchor => ({ chatId: CAT_ID, name: 'Cat', pitch: cat.pitch, yaw: cat.yaw });
+  let catHintUntil = 0;   // after the cat moves, the edge arrow points to it for a few seconds
+  const CAT_W = 300, CAT_H = 204;
+  const withCat = () => (catOn && anchors.length ? anchors.concat(catAnchor()) : anchors.slice());
   // Quotes and calendar change slowly: refresh them once a minute.
   setInterval(() => { for (const a of anchors) if (!isChat(a)) loadPanel(a); }, 60000);
 
@@ -428,13 +437,23 @@ async function main() {
     if (focus && angDist(g.p, g.y, focus.pitch, focus.yaw) > ZONE_EXIT_DEG) focus = null;
     if (!focus) {
       let best: Anchor | null = null, bd = ZONE_DEG;
-      for (const a of anchors) { const d = angDist(g.p, g.y, a.pitch, a.yaw); if (d < bd) { bd = d; best = a; } }
+      for (const a of withCat()) { const d = angDist(g.p, g.y, a.pitch, a.yaw); if (d < bd) { bd = d; best = a; } }
       focus = best;
-      if (focus) prefetch(focus);
+      if (focus && isChat(focus)) prefetch(focus);
     }
     if (carry && Date.now() > carry.until) { cancelCarry('Not forwarded (time out).'); return; }
     // Looking at a chat for 1.5 s marks it read.
-    if (focus?.chatId !== focusId) { focusId = focus?.chatId ?? ''; focusSince = Date.now(); }
+    if (focus?.chatId !== focusId) {
+      focusId = focus?.chatId ?? ''; focusSince = Date.now();
+      if (focusId === CAT_ID && cat.look(Date.now())) log('cat: woken by 3 looks');
+    }
+    if (catOn && cat.tick(Date.now(), focusId === CAT_ID) === 'moved') {
+      cat.yaw = newCatYaw(cat.yaw, anchors.map((a) => a.yaw));
+      setItem('newparadigm.catyaw', String(cat.yaw));
+      catHintUntil = Date.now() + 6000;
+      if (focus?.chatId === CAT_ID) focus = null;
+      log(`cat: moved to yaw ${cat.yaw}`);
+    }
     else if (focus && chats.unread(focus.chatId) && Date.now() - focusSince > 1500) { chats.markRead(focus.chatId); renderStatus(); }
     const v = view();
     const panels: TextContainerProperty[] = [];
@@ -449,7 +468,8 @@ async function main() {
       let unreadNear: { a: Anchor; d: number; cx: number; cy: number; n: number } | null = null;
       // The focused chat first, then the others by distance. A panel that overlaps a panel
       // already placed is skipped: text containers have no background, so overlap is unreadable.
-      const order = anchors.slice().sort((a, b) =>
+      let catOff: { cx: number; cy: number } | null = null;
+      const order = withCat().sort((a, b) =>
         (focus?.chatId === b.chatId ? 1 : 0) - (focus?.chatId === a.chatId ? 1 : 0) ||
         angDist(v.p, v.y, a.pitch, a.yaw) - angDist(v.p, v.y, b.pitch, b.yaw));
       const hit = (r: { x: number; y: number; w: number; h: number }) => panels.some((o) =>
@@ -458,6 +478,14 @@ async function main() {
         const isFocus = focus?.chatId === a.chatId;
         const alertOn = !!alert && Date.now() < alert.until;
         const isTarget = !!carry && isFocus && isChat(a) && a.chatId !== carry.from.chatId;
+        if (a.chatId === CAT_ID) {
+          const pc = place(a.pitch, a.yaw, v, cat.frame(Date.now(), isFocus), CAT_W, CAT_H);
+          if (pc.onScreen && !hit(pc) && panels.length < 4) {
+            const id = panels.length + 1;
+            panels.push(txt(id, 'p' + id, pc.x, pc.y, pc.w, pc.h, pc.content, { borderWidth: 0, paddingLength: 12 }));
+          } else if (!pc.onScreen) catOff = { cx: pc.cx, cy: pc.cy };
+          continue;
+        }
         const body = (panelText.get(a.chatId) ?? a.name) + (carry
           ? (isTarget ? '\n>> Release = forward here' : isFocus ? '\nTurn to another chat' : '')
           : isFocus && alertOn ? '\nNod = reply to ' + cut(alert!.name, 14) : isFocus && isChat(a) ? '\nNod = reply' : '');
@@ -479,7 +507,8 @@ async function main() {
       }
       // Edge arrow: toward the nearest chat with unread messages, with the count ("<< Family (2)"),
       // even when other chats are in view. Else toward the nearest chat, when no chat is in view.
-      const tgt = unreadNear ?? (!panels.length ? near : null);
+      const catTgt = catOff && Date.now() < catHintUntil ? { a: catAnchor(), d: 0, ...catOff } : null;
+      const tgt = catTgt ?? unreadNear ?? (!panels.length ? near : null);
       if (tgt) {
         const label = 'n' in tgt ? `${tgt.a.name} (${tgt.n})` : tgt.a.name;
         const h = edgeHint(tgt.cx, tgt.cy, label);
@@ -765,6 +794,9 @@ async function main() {
       const a = alert; alert = null;
       chatList.find((c) => c.id === a.chatId) ?? chatList.push({ id: a.chatId, name: a.name });
       toReply({ chatId: a.chatId, name: a.name, pitch: 0, yaw: 0 });
+    } else if (mode === 'glance' && focus?.chatId === CAT_ID) {
+      const ok = gst === 'nod' ? cat.nod(Date.now()) : cat.shake(Date.now());
+      log(`cat: ${gst} -> ${cat.state}${ok ? '' : ' (no change)'}`);
     } else if (mode === 'glance' && gst === 'nod' && focus) { if (isChat(focus)) toReply(focus); }
     // SEND SAFETY: a nod never sends. Only a ring / temple tap on the confirm screen sends.
     else if (mode === 'confirm') { if (gst === 'shake') toGlance(); else log('nod on confirm: ignored (tap = send)'); }
@@ -906,9 +938,15 @@ async function main() {
       `<label><input type="checkbox" id="pclose"${prio.close ? ' checked' : ''}> the sender is on my Telegram close friends list</label><br>` +
       `<p class="keys">These people (names, comma separated): <input id="ppl" value="${esc(prio.people.join(', '))}"> <button id="prsave">Save</button></p>` +
       `<h2>Settings</h2><p><label><input type="checkbox" id="shiver"${shiverOn ? ' checked' : ''}> Arrow shivers on a new message</label></p>` +
+      `<p><label><input type="checkbox" id="catOn"${catOn ? ' checked' : ''}> Desk cat (near the floor; look 3 times to wake it)</label></p>` +
       (chats instanceof MockChatSource ? '<button id="fakemsg">Demo: new message</button><button id="fakeprio">Demo: Sam writes (no anchor)</button><button id="fakemention">Demo: Work mentions @alex</button>' : '');
     statusEl.querySelector('#fakeprio')?.addEventListener('click', () => (chats as MockChatSource).incoming('sam', 'Sam', 'I am outside, at the door.'));
     statusEl.querySelector('#fakemention')?.addEventListener('click', () => (chats as MockChatSource).incoming('work', 'Marco', '@alex can you check the logs?'));
+    (statusEl.querySelector('#catOn') as HTMLInputElement).onchange = (e) => {
+      catOn = (e.target as HTMLInputElement).checked; setItem('newparadigm.cat', catOn ? '1' : '0');
+      if (!catOn && focus?.chatId === CAT_ID) focus = null;
+      log('desk cat ' + (catOn ? 'on' : 'off'));
+    };
     (statusEl.querySelector('#shiver') as HTMLInputElement).onchange = (e) => {
       shiverOn = (e.target as HTMLInputElement).checked; setItem('newparadigm.shiver', shiverOn ? '1' : '0');
     };
