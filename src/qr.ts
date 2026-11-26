@@ -30,8 +30,10 @@ export function qrCanvas(text: string, size: number, opts: { light?: string; dar
 }
 
 /** Two PNG tiles (top, bottom) of 288 x 144 that hold a 288 px code. */
-export async function qrTiles(text: string): Promise<{ tiles: number[][]; modules: number; px: number }> {
-  const { canvas, modules, px } = qrCanvas(text, QR_TILE_W);
+export async function qrTiles(text: string, darkOnLight = false): Promise<{ tiles: number[][]; modules: number; px: number }> {
+  // darkOnLight: the whole square is lit and the modules are off (the usual print look). For a
+  // phone scanner that does not read inverted codes. It is brighter and uses more battery.
+  const { canvas, modules, px } = qrCanvas(text, QR_TILE_W, darkOnLight ? { light: '#000', dark: '#fff', quiet: 3 } : {});
   const tile = document.createElement('canvas');
   tile.width = QR_TILE_W; tile.height = QR_TILE_H;
   const tc = tile.getContext('2d')!;

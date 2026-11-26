@@ -17,6 +17,7 @@ input{background:#1b1f27;color:#e6e6e6;border:1px solid #3a4150;border-radius:6p
 #qrbox canvas{background:#fff;padding:8px;border-radius:8px;margin:6px 0}
 #login h2,#status h2{color:#7ee08a;font-size:16px;margin:12px 0 6px}
 #status ul{margin:4px 0;padding-left:20px} #status h2{color:#7ee08a;font-size:16px;margin:12px 0 6px}
+#help{background:#171b22;border-radius:8px;padding:8px 12px;margin:10px 0} #help summary{color:#7ee08a;cursor:pointer;font-weight:600} #help h3{color:#7ee08a;font-size:15px;margin:12px 0 4px} #help p,#help li{font-size:14px;line-height:1.4}
 #log{font:12px monospace;color:#9aa3b2;white-space:pre-wrap}
 </style>
 </head>
@@ -24,6 +25,48 @@ input{background:#1b1f27;color:#e6e6e6;border:1px solid #3a4150;border-radius:6p
 <h1>NewParadigm (phone side)</h1>
 <p>Pin chats to places around your desk. Glance there to read them. Nod to reply.</p>
 <p class="keys">Setup: look at a spot, tap = pin, swipe + tap = pick the chat. Glance: nod = reply, double tap = re-centre, long press = setup.</p>
+<details id="help"><summary>Help: how to use NewParadigm</summary>
+<h3>Before you start: one G2 setting</h3>
+<p><b>Turn off "HeadUp Display"</b> in the Even Realities app (Dashboard section). This setting opens the
+Even dashboard when you look up. NewParadigm uses "look up" to show your chats, so the two features conflict.
+If you want to keep the dashboard, set its angle to 60 degrees (the maximum).</p>
+<p class="keys">Verified: the setting name, the place (Dashboard), on by default, angle 0-60 degrees
+(Even support article 14269247458319, and the open-g2-hub source: <code>head_up</code>, <code>head_up_angle</code>).
+Not verified: if the dashboard also opens while a Hub app runs. We think so, because the glasses handle it, but we did not test it on G2 hardware.</p>
+<p class="keys">Also check: Silent Mode off. On Android, let the Even app run with no battery optimization,
+so the head data does not stop when the phone screen is off. (Our advice, not from Even documents.)</p>
+<h3>Set up</h3>
+<ol>
+<li>Long press on the ring or the temple: setup mode (the viewfinder).</li>
+<li>Look at a place, for example your second screen. Tap: a list of chats opens. Swipe to a chat, tap.</li>
+<li>Place up to 4 chats. Double tap = done.</li>
+</ol>
+<h3>Use</h3>
+<ul>
+<li>Look at a place: its chat shows there. The chat stays fixed in the room when you turn your head.</li>
+<li>No chat in view: an arrow at the edge points to the nearest chat, or to a chat with new messages.</li>
+<li>Nod while you look at a chat: the reply list opens (3 suggested replies, Voice, Cancel).</li>
+<li>Pick a reply with a tap. The app shows the text again. <b>Only a tap sends.</b> Double tap or shake = cancel. A nod never sends.</li>
+<li>Double tap in the chat view: re-centre (straight ahead becomes yaw 0).</li>
+</ul>
+<h3>Why up and down are better than left and right</h3>
+<p>The G2 has no compass for apps. The app knows "up and down" (pitch) from gravity, which is always there,
+so pitch does not drift. "Left and right" (yaw) has no fixed reference: the app adds up small turns, and small errors
+add up too. After some minutes, a chat that you put on the left can move by some degrees.</p>
+<ul>
+<li>Put the chats you use most <b>above or below</b> your normal view (for example: one chat high, one chat low).</li>
+<li>Chats to the left or right work, but re-centre (double tap while you look straight ahead) when they move.</li>
+<li>Keep chats at least 25 degrees apart.</li>
+</ul>
+<p class="keys">Verified: the SDK gives only x, y, z head values, with no compass field (SDK 0.0.16).
+Not verified on hardware: how fast yaw drifts on a real G2.</p>
+<h3>Telegram login</h3>
+<p>The glasses show a QR code. On your phone: Telegram &gt; Settings &gt; Devices &gt; Link Desktop Device.
+Point the phone camera at the inside of the lens. The code changes every 25 seconds. If you have a two-step password,
+type it on this page. Your session stays on this phone. The app sends it nowhere.</p>
+<p class="keys">The QR code on the glasses is light on dark. Telegram for Android reads inverted codes (it tries an inverted copy).
+For Telegram on iPhone we do not know. If the iPhone does not read the code, set "QR style" to "dark on light" below.</p>
+</details>
 <div id="login"></div>
 <div id="status"></div>
 <div id="fakeimu"></div>

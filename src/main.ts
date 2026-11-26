@@ -366,6 +366,7 @@ async function main() {
   let loginMsg = cfg ? '' : 'No Telegram api_id in this build. Demo mode only.';
   let qrUrl = '';
   let waitPw: ((pw: string) => void) | null = null;
+  let qrStyle = (await getItem('newparadigm.qrstyle')) || 'light';   // 'light' = light modules on dark
   let waitCode: ((code: string) => void) | null = null;
   const QR_MAX_MS = 4 * 60000;   // stop asking Telegram for new tokens after 4 minutes
   const errText = (e: unknown) => String((e as { errorMessage?: string })?.errorMessage ?? (e as Error)?.message ?? e).slice(0, 80);
@@ -386,7 +387,7 @@ async function main() {
     qrUrl = url;
     renderLogin();
     if (mode !== 'login') return;
-    const { tiles, modules, px } = await qrTiles(url);
+    const { tiles, modules, px } = await qrTiles(url, qrStyle === 'dark');
     disp.image(20, 'qr0', tiles[0]);
     disp.image(21, 'qr1', tiles[1]);
     log(`login QR: ${modules} modules, ${px} px each`);
@@ -474,6 +475,7 @@ async function main() {
       (waitPw ? '<input id="pw" type="password" placeholder="Two-step password" autocomplete="off"><button id="pwgo">Send password</button>' : '') +
       (waitCode ? '<input id="code" inputmode="numeric" placeholder="Login code" autocomplete="one-time-code"><button id="codego">Sign in</button>' : '') +
       (cfg && !on ? '<div><button id="qrgo">QR on glasses</button><button id="phonego">Use phone number</button></div><div id="phonebox" hidden><input id="phone" type="tel" placeholder="+1 555 0100"><button id="sendcode">Send code</button></div>' : '') +
+      (cfg && !on ? `<p class="keys">QR style on the glasses: <select id="qrstyle"><option value="light">light on dark (default)</option><option value="dark">dark on light (if the iPhone cannot read it)</option></select></p>` : '') +
       (on ? '<button id="logout">Log out</button>' : '') +
       (chats.kind !== 'demo' || cfg ? '<button id="demo">Demo mode</button>' : '');
     if (loginMsg) loginEl.querySelector('#loginmsg')!.textContent = loginMsg;
@@ -486,6 +488,8 @@ async function main() {
     }
     const on_ = (id: string, f: () => void) => loginEl.querySelector('#' + id)?.addEventListener('click', f);
     on_('qrgo', () => startQrLogin());
+    const qs = loginEl.querySelector('#qrstyle') as HTMLSelectElement | null;
+    if (qs) { qs.value = qrStyle; qs.onchange = () => { qrStyle = qs.value; setItem('newparadigm.qrstyle', qrStyle); if (qrUrl) showQr(qrUrl); }; }
     on_('phonego', () => { (loginEl.querySelector('#phonebox') as HTMLElement).hidden = false; });
     on_('sendcode', () => { const v = (loginEl.querySelector('#phone') as HTMLInputElement).value.trim(); if (v) startPhoneLogin(v); });
     on_('codego', () => { const v = (loginEl.querySelector('#code') as HTMLInputElement).value.trim(); if (v && waitCode) { const f = waitCode; waitCode = null; f(v); renderLogin(); } });
