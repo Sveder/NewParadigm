@@ -26,7 +26,7 @@ export function startFakeImu(panel: HTMLElement, onSample: (s: ImuSample) => voi
   const syncSliders = () => sliders.forEach((s) => {
     const a = s.dataset.a as keyof ImuSample;
     s.value = String(base[a]);
-    panel.querySelector(`[data-v=${a}]`)!.textContent = String(base[a]);
+    panel.querySelector(`[data-v=${a}]`)!.textContent = String(Math.round(base[a]));
   });
   sliders.forEach((s) => s.addEventListener('input', () => {
     base[s.dataset.a as keyof ImuSample] = Number(s.value);
@@ -62,8 +62,10 @@ export function startFakeImu(panel: HTMLElement, onSample: (s: ImuSample) => voi
   });
 
   setInterval(() => onSample(pattern.length ? pattern.shift()! : { ...base }), 100);
-  const setBase = (s: ImuSample) => { base.x = Math.round(s.x); base.y = Math.round(s.y); base.z = Math.round(s.z); syncSliders(); };
-  return { act, setBase };
+  // Fractions are kept: mouse look moves the pose in steps smaller than 1 degree.
+  const setBase = (s: ImuSample) => { base.x = s.x; base.y = s.y; base.z = s.z; syncSliders(); };
+  const getBase = (): ImuSample => ({ ...base });
+  return { act, setBase, getBase };
 }
 
 // Gesture detector over the last 1.2 s of samples.

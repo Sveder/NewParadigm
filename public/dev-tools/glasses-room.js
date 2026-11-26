@@ -10,15 +10,18 @@
   room.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none';
   const img = document.createElement('img');
   img.src = BASE + '/world-desk.jpg';
-  img.style.cssText = 'position:absolute;left:0;top:0;width:1267px;height:auto;opacity:.6;' +
-    'transition:transform .3s ease-out;will-change:transform';
+  img.style.cssText = 'position:absolute;left:0;top:0;width:2400px;height:auto;opacity:.6;' +
+    'transition:transform .12s linear;will-change:transform';
   room.appendChild(img);
   box.insertBefore(room, box.firstChild);   // behind the 4 green layers
+  // Same scale as the app's sliding panels: PPD display pixels per degree (default 12).
+  const PPD = window.__ROOM_PPD || 12;
   const pan = (p, y, z) => {
-    p = Math.max(-45, Math.min(45, p)); y = Math.max(-90, Math.min(90, y));
     const iw = img.clientWidth, ih = img.clientHeight;
     if (!iw) return;
-    img.style.transform = `translate(${-(iw - 576) * (y + 90) / 180}px, ${-(ih - 288) * (45 - p) / 90}px) rotate(${-z / 3}deg)`;
+    let tx = 288 - iw / 2 - y * PPD, ty = 144 - ih / 2 + p * PPD;
+    tx = Math.min(0, Math.max(576 - iw, tx)); ty = Math.min(0, Math.max(288 - ih, ty));   // the photo ends here
+    img.style.transform = `translate(${tx}px, ${ty}px) rotate(${-z / 3}deg)`;
   };
   img.onload = () => pan(0, 0, 0);
   clearInterval(window.__g2RoomTimer);

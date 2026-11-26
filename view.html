@@ -9,7 +9,7 @@ body{background:#0b0d10;color:#e6e6e6;font:15px system-ui,sans-serif;margin:0;pa
 h1{color:#7ee08a;font-size:18px;margin:0 0 10px}
 #wrap{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
 #stage{position:relative;width:960px;max-width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:10px;background:#000}
-#room{position:absolute;left:0;top:0;width:170%;height:auto;transition:transform .3s ease-out;will-change:transform}
+#room{position:absolute;left:0;top:0;width:300%;height:auto;transition:transform .12s linear;will-change:transform}
 #lens{position:absolute;left:50%;top:40%;width:60%;transform:translate(-50%,-50%);image-rendering:pixelated;pointer-events:none}
 #side{width:340px}
 button{background:#262a33;color:#e6e6e6;border:1px solid #7ee08a;border-radius:6px;padding:8px 10px;margin:3px;font-size:14px;cursor:pointer}
@@ -23,6 +23,7 @@ h2{color:#7ee08a;font-size:15px;margin:14px 0 6px} .note{color:#9aa3b2;font-size
 <div id="wrap">
   <div id="stage"><img id="room" src="/world-desk.jpg" alt=""><img id="lens" alt=""></div>
   <div id="side">
+    <p id="lock" class="note">Click the room for mouse look (Esc = release). Drag also works.</p>
     <label>Room photo opacity <input id="opacity" type="range" min="10" max="100" value="60"> <span id="opv">60%</span></label>
     <h2>Glasses input (ring / temple)</h2>
     <div>
