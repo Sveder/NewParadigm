@@ -280,13 +280,15 @@ async function main() {
     }
   }
 
+  let confirmAt = 0;
   const toConfirm = (text: string) => {
     mode = 'confirm';
+    confirmAt = Date.now();
     draft = text;
     return disp.show('confirm', {
       containerTotalNum: 1,
       textObject: [txt(1, 'confirm', 48, 40, 480, 208,
-        `Send to ${replyTo!.name}:\n\n"${text}"\n\nNod = send    Shake = cancel`,
+        `Send to ${replyTo!.name}:\n\n"${text}"\n\nTap = send    Double tap = cancel`,
         { borderWidth: 2, borderColor: 13, borderRadius: 10, paddingLength: 12, isEventCapture: 1 })],
     });
   };
@@ -573,7 +575,8 @@ async function main() {
   const detect = makeGestureDetector((gst) => {
     log('gesture: ' + gst + ' in ' + mode);
     if (mode === 'glance' && gst === 'nod' && focus) toReply(focus);
-    else if (mode === 'confirm') { if (gst === 'nod') sendDraft(); else toGlance(); }
+    // SEND SAFETY: a nod never sends. Only a ring / temple tap on the confirm screen sends.
+    else if (mode === 'confirm') { if (gst === 'shake') toGlance(); else log('nod on confirm: ignored (tap = send)'); }
     else if (mode === 'reply' && gst === 'shake') toGlance();
   });
   const onImu = (s: ImuSample) => {
@@ -657,7 +660,11 @@ async function main() {
       if (idx < replyItems.length) toConfirm(sugg.get(replyTo!.chatId)?.replies[idx] ?? replyItems[idx]);
       else if (idx === replyItems.length) toVoice();
       else toGlance();
-    } else if (mode === 'confirm') sendDraft();
+    } else if (mode === 'confirm') {
+      // A tap only counts after the confirm page is up for 600 ms, so the tap that picked the
+      // reply (or a double tap that arrives as two taps) cannot send it.
+      if (Date.now() - confirmAt > 600) sendDraft();
+    }
     else if (mode === 'glance' && focus) toReply(focus);
   });
 

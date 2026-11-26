@@ -72,7 +72,7 @@ On the home server it runs as `systemd --user newparadigm-sim`. The WebKitGTK in
 1. Long press (H), or "Setup mode" on the phone page: the viewfinder.
 2. Look at a place, tap (Space): pick a chat (Down, Space). "Place another" or "Done".
 3. Glance: the pinned chats are panels fixed in the room. Turn the head: they slide.
-4. Look at a chat, nod (N): reply list. Tap a reply, nod again: sent. Shake (M): cancel.
+4. Look at a chat, nod (N): reply list. Tap a reply: the confirm screen. Tap again: sent. A nod never sends. Double tap or shake (M): cancel.
 5. Double tap: re-centre (straight ahead = yaw 0).
 
 Known limits of the official simulator 0.9.5: it has no IMU (`imuControl` is rejected), so the
