@@ -1,0 +1,107 @@
+{
+ "OpenClaw|New parcel at the post office.": [
+  "Yes, 17:00 works for me.",
+  "Not today, can we do tomorrow?",
+  "Thanks, I'll pick it up later."
+ ],
+ "OpenClaw|": [
+  "Yes, 17:00 works for me.",
+  "Not today, can we do tomorrow?",
+  "Thanks, I'll pick it up later."
+ ],
+ "OpenClaw|Withings: 1 new weight reading.": [
+  "Yes, 17:00 works for me.",
+  "Can we move the boiler call?",
+  "Thanks, I will pick it up."
+ ],
+ "OpenClaw|Trello: 2 cards due today.": [
+  "Yes, 17:00 works for me.",
+  "Can we move the boiler talk later?",
+  "Thanks, I'll check the parcel."
+ ],
+ "News group|The 8:10 train is late 20 min.": [
+  "Thanks, I'll leave a bit later.",
+  "Got it, is the 9:00 one still on?",
+  "Thanks for the heads up, Emma."
+ ],
+ "News group|": [
+  "Thanks, I'll leave a bit later.",
+  "Got it, is the 9:00 one still on?",
+  "Thanks for the heads up, Emma."
+ ],
+ "News group|Hackathon deadline is Sunday.": [
+  "Thanks, I'll plan around that.",
+  "Is the deadline firm or can it move?",
+  "Got it, I'll check the team status."
+ ],
+ "News group|Main road is closed north.": [
+  "Thanks, I'll take another route.",
+  "Got it, I'll check the next train.",
+  "Is the closure expected to last long?"
+ ],
+ "Family|Buy milk on the way.": [
+  "Sure, I'll get milk.",
+  "Can't today, sorry.",
+  "Which milk do you want?"
+ ],
+ "Family|": [
+  "Sure, I'll get milk.",
+  "Can't today, sorry.",
+  "Which milk do you want?"
+ ],
+ "Family|Kids are home.": [
+  "Got it, thanks for letting me know",
+  "Can you pick up the milk?",
+  "Ok, I will be there at 16:00"
+ ],
+ "Family|Bring the big pot.": [
+  "Sure, I'll bring the big pot.",
+  "Can't make Friday, sorry.",
+  "Thanks, I'll sort it out later."
+ ],
+ "Work|Demo build is green.": [
+  "Thanks, Sofia. Got it.",
+  "I will review PR #42 today.",
+  "Can you send me the demo link?"
+ ],
+ "Work|": [
+  "Thanks, Sofia. Got it.",
+  "I will review PR #42 today.",
+  "Can you send me the demo link?"
+ ],
+ "Work|Deploy at 15:00, ok?": [
+  "Yes, 15:00 works for me.",
+  "Not yet, can we shift it?",
+  "Thanks, I will check in before then."
+ ],
+ "Work|Client call in 10 min.": [
+  "Got it, joining now.",
+  "Can you send the agenda first?",
+  "Thanks, I will be ready."
+ ],
+ "Work|@alex can you check the logs?": [
+  "Yes, checking the logs now.",
+  "Not yet, I'm busy until later.",
+  "Can you send me the error details?"
+ ],
+ "Sam|Coffee later?": [
+  "Yes, sounds good!",
+  "Can't today, maybe tomorrow?",
+  "What time works for you?"
+ ],
+ "Sam|": [
+  "Yes, sounds good!",
+  "Can't today, maybe tomorrow?",
+  "What time works for you?"
+ ],
+ "Sam|I am outside, at the door.": [
+  "Yes, coming down now",
+  "Give me two minutes",
+  "Sorry, can't make it today"
+ ],
+ "Sam|Alex, call me when you can.": [
+  "Sure, what time works?",
+  "Can't talk now, I'll call later.",
+  "Sounds good, talk soon."
+ ]
+}

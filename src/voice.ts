@@ -20,6 +20,20 @@ export class DevServerStt implements SttSource {
   }
 }
 
+/** The words of public/sim-voice-test.wav, the browser simulator's test clip. */
+export const TEST_CLIP_TEXT = 'Yes, I could take the kids at 4. See you soon.';
+
+/**
+ * Static demo build: no speech server. Any recording gives the transcript of the test clip,
+ * so the voice flow (record -> confirm -> send) still works for a judge.
+ */
+export class DemoStt implements SttSource {
+  async transcribe(pcm: Uint8Array): Promise<SttResult> {
+    if (pcm.length < 3200) return { text: '', engine: 'demo', error: 'no audio' };
+    return { text: TEST_CLIP_TEXT, engine: 'demo (fixed transcript of the test clip)' };
+  }
+}
+
 /** Collects microphone PCM between start() and stop(). Feed it from onEvenHubEvent (audioEvent). */
 export class Recorder {
   private parts: Uint8Array[] = [];

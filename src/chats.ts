@@ -12,6 +12,8 @@ export type Message = {
   /** The sender is on my Telegram "close friends" list. */
   closeFriend?: boolean;
 };
+/** Key of a cached reply suggestion (demo build): the chat name and the text of its last message. */
+export const cacheKey = (chat: string, messages: Message[]) => chat + '|' + (messages[messages.length - 1]?.text ?? '');
 export type Me = { firstName: string; username?: string };
 
 export interface ChatSource {
@@ -32,7 +34,7 @@ export interface ChatSource {
 }
 
 type M = [string, string];
-const MOCK: Record<string, { name: string; msgs: M[]; extra: M[] }> = {
+export const MOCK: Record<string, { name: string; msgs: M[]; extra: M[] }> = {
   openclaw: { name: 'OpenClaw', msgs: [
     ['Kurt', 'Backup to B2 done, 581 MB.'],
     ['Kurt', 'Boiler question at 17:00?'],
@@ -57,7 +59,7 @@ const MOCK: Record<string, { name: string; msgs: M[]; extra: M[] }> = {
     ['Sam', 'Coffee later?'],
   ], extra: [['Sam', 'I am outside, at the door.'], ['Sam', 'Alex, call me when you can.']] },
 };
-const ME: Me = { firstName: 'Alex', username: 'alex' };
+export const ME: Me = { firstName: 'Alex', username: 'alex' };
 
 /** Demo mode for judges: fixed chats, a fake new message now and then. */
 export class MockChatSource implements ChatSource {

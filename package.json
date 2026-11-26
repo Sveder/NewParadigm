@@ -9,7 +9,9 @@
     "build": "vite build",
     "sim": "bash tools/sim.sh",
     "sim:win": "node public/dev-tools/sim-win.mjs",
-    "check:manifest": "vite build && node tools/check-manifest.mjs"
+    "check:manifest": "vite build && node tools/check-manifest.mjs",
+    "build:demo": "vite build --config vite.demo.config.ts",
+    "demo:suggestions": "node tools/demo-suggestions.ts"
   },
   "keywords": [],
   "author": "",

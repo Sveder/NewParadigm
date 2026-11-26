@@ -7,13 +7,22 @@ import { Glasses, W, H, type Action } from './glasses';
 import { createWorld, type World } from './world3d';
 import { attachMouseLook } from './mouselook';
 
+// Static demo build (vite.demo.config.ts): no dev server, so no /dev/pose bus.
+const DEMO = import.meta.env.VITE_DEMO === '1';
+
 const q = new URLSearchParams(location.search);
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const ppd = Number(q.get('ppd')) || 12;
 const stage = $('stage'), gcv = $<HTMLCanvasElement>('glasses'), frame = $('frame'), photo = $<HTMLImageElement>('photo');
 const phone = $<HTMLIFrameElement>('phone'), logEl = $('log');
 const imuBox = $<HTMLInputElement>('imu'), busBox = $<HTMLInputElement>('posebus');
-imuBox.checked = q.get('imu') !== '0'; busBox.checked = q.get('posebus') !== '0';
+imuBox.checked = q.get('imu') !== '0'; busBox.checked = !DEMO && q.get('posebus') !== '0';
+if (DEMO) {
+  busBox.parentElement!.style.display = 'none';
+  // No speech server in the demo build: the voice reply always gives the test clip's words.
+  const mic = document.getElementById('micsel')?.parentElement;
+  if (mic) mic.style.display = 'none';
+}
 
 const log = (s: string) => { logEl.textContent = (s + '\n' + logEl.textContent).slice(0, 6000); };
 
@@ -31,7 +40,7 @@ async function micOn() {
   const mode = micSel?.value ?? 'clip';
   if (mode === 'clip') {
     // Play the test sentence as if spoken into the glasses: 100 ms chunks in real time.
-    const buf = await (await fetch(q.get('clip') || '/sim-voice-test.wav')).arrayBuffer();
+    const buf = await (await fetch(q.get('clip') || '../sim-voice-test.wav')).arrayBuffer();
     const ctx = new OfflineAudioContext(1, 16000 * 30, 16000);
     const dec = await ctx.decodeAudioData(buf);
     const f = dec.getChannelData(0);
@@ -65,7 +74,7 @@ window.addEventListener('message', async (e) => {
   try { phone.contentWindow!.postMessage({ g2sim: 'ret', id: m.id, result: await glasses.call(m.msg) }, '*'); }
   catch (err) { phone.contentWindow!.postMessage({ g2sim: 'ret', id: m.id, error: String((err as Error).message ?? err) }, '*'); }
 });
-const appUrl = new URL(q.get('app') || '/', location.href);
+const appUrl = new URL(q.get('app') || '../', location.href);
 if (!appUrl.searchParams.has('ppd')) appUrl.searchParams.set('ppd', String(ppd));
 phone.src = appUrl.href;
 
@@ -101,7 +110,7 @@ const applyPose = () => {
   // Post only a changed pose from a visible tab: a still or hidden simulator must not hold the
   // shared bus at its pose while another view (the official simulator's click look) moves it.
   const key = `${o.p.toFixed(1)},${o.y.toFixed(1)},${o.z.toFixed(1)}`;
-  if (busBox.checked && key !== lastKey && !document.hidden && performance.now() - lastPost > 90) {
+  if (!DEMO && busBox.checked && key !== lastKey && !document.hidden && performance.now() - lastPost > 90) {
     lastPost = performance.now(); lastKey = key;
     fetch('/dev/pose', { method: 'POST', body: JSON.stringify(glasses.pose) }).catch(() => {});
   }
@@ -166,7 +175,7 @@ const setWorld = async (w: string) => {
   sel.value = w;
   $('world').style.display = w === '3d' ? 'block' : 'none';
   photo.style.display = w === 'photo' ? 'block' : 'none';
-  if (w === 'photo' && !photo.src) photo.src = q.get('photo') || '/world-desk.jpg';
+  if (w === 'photo' && !photo.src) photo.src = q.get('photo') || '../world-desk.jpg';
   if (w === '3d' && !world) {
     try {
       world = createWorld($<HTMLCanvasElement>('world'));

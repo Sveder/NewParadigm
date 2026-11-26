@@ -43,7 +43,9 @@ async function suggest(env: Env, body: { chat?: string; me?: string; messages?: 
     method: 'POST',
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({
-      model, max_tokens: 200, system: SUGGEST_SYSTEM,
+      // Haiku 5.5 thinks by default. With 200 tokens the thinking used the budget and the JSON was cut
+      // off (about 1 call in 3 fell back to canned). Low effort + room for the thinking fixes it.
+      model, max_tokens: 1000, output_config: { effort: 'low' }, system: SUGGEST_SYSTEM,
       messages: [{ role: 'user', content: `Chat: ${String(body.chat ?? '').slice(0, 60)}\nI am: ${String(body.me ?? 'me').slice(0, 40)} ("me" below)\n<messages>\n${convo}\n</messages>\nSuggest my 3 replies to the last message.` }],
     }),
     signal: AbortSignal.timeout(15000),

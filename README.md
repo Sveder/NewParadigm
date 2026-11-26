@@ -32,6 +32,28 @@ screenshot and the glasses display for each step, and exits 1 on any failure. Ne
 and puppeteer (`PUPPETEER_DIR`). `SKIP_AI=1` and `SKIP_VOICE=1` skip the two server calls.
 Unit test: `node tools/test-cat.ts`. Manifest: `npm run check:manifest`.
 
+## Static demo build (no dev server)
+
+A copy of the browser simulator that any static web server can serve, for judges to try.
+Mock chats, no Telegram login (the build has no api_id), and no keys in the bundle.
+
+```
+npm run demo:suggestions   # optional: record Claude replies for the demo chats (dev server must run; ~16 small calls)
+npm run build:demo         # -> demo-dist/
+cd demo-dist && python3 -m http.server 5180
+```
+
+Open `http://<host>:5180/sim/`. The folder also works under a sub-path (`/anything/sim/`).
+
+What differs from the dev server:
+- Reply suggestions come from `public/demo-suggestions.json` (Claude answers recorded at build time,
+  keyed by chat and last message); a chat state that is not in the file gets the canned replies.
+- Voice reply: no speech server, so any recording gives the words of the test clip.
+- No `/dev/pose` bus, no live stock prices, no calendar ICS URL.
+
+Test it: `BASE=http://<host>:5180 tools/smoke.sh` runs the full smoke test against the static build.
+Local only. Do not put it on a public host.
+
 ## Official simulator: 3D room and click look
 
 `public/dev-tools/glasses-room.js` runs inside the glasses panel of the official simulator

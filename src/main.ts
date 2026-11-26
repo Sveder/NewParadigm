@@ -19,8 +19,9 @@ import { makeGestureDetector, startFakeImu, type ImuSample } from './fakeImu';
 import { MockChatSource, type Chat, type ChatSource, type Message } from './chats';
 import { setStoreBridge, getItem, setItem } from './store';
 import { tgConfig, TelegramLogin, TelegramChatSource } from './telegram';
-import { CANNED, DevServerSuggestions, type SuggestionSource } from './suggest';
-import { Recorder, DevServerStt, type SttSource } from './voice';
+import { CANNED, CachedSuggestions, DevServerSuggestions, type SuggestionSource } from './suggest';
+import { DEMO } from './demo';
+import { Recorder, DemoStt, DevServerStt, type SttSource } from './voice';
 import { loadLayouts, saveLayout, deleteLayout, type Layouts } from './layouts';
 import { QuotesPanel, CalendarPanel, type PanelSource } from './panels';
 import { DeskCat, CAT_ID, newCatYaw } from './cat';
@@ -227,7 +228,7 @@ async function main() {
     return refreshGlance();
   };
   // ---------- reply suggestions (Claude through the dev server, else canned) ----------
-  const suggester: SuggestionSource = new DevServerSuggestions();
+  const suggester: SuggestionSource = DEMO ? new CachedSuggestions() : new DevServerSuggestions();
   const sugg = new Map<string, { key: string; replies: string[]; source: string; p?: Promise<void> }>();
   /** Fetch suggestions for a chat (cached until its last message changes). */
   async function prefetch(a: Anchor) {
@@ -268,7 +269,7 @@ async function main() {
 
   // ---------- voice reply: G2 microphone -> speech to text -> confirm ----------
   const rec = new Recorder(bridge);
-  const stt: SttSource = new DevServerStt();
+  const stt: SttSource = DEMO ? new DemoStt() : new DevServerStt();
   let voiceTimer = 0;
   const voiceText = (note: string) => `Voice reply to ${replyTo!.name}\n\n${note}\n\nTap = stop    Double tap = cancel`;
   async function toVoice() {
@@ -385,7 +386,7 @@ async function main() {
   // ---------- other panel types (behind PanelSource) ----------
   let stockSyms = ((await getItem('newparadigm.stocks')) || 'AAPL,MSFT,NVDA').split(',').filter(Boolean);
   let icsUrl = await getItem('newparadigm.ics');
-  let stockLive = (await getItem('newparadigm.stocklive')) === '1';
+  let stockLive = !DEMO && (await getItem('newparadigm.stocklive')) === '1';
   const quotesP = new QuotesPanel(stockSyms), calP = new CalendarPanel(icsUrl);
   const otherPanels = (): PanelSource[] => {
     quotesP.symbols = stockSyms; quotesP.demo = chats.kind === 'demo' && !stockLive;
@@ -840,12 +841,12 @@ async function main() {
     if (realImu() || Date.now() <= remoteUntil) return;
     onImu(s);
     const key = `${Math.round(s.x)},${Math.round(s.y)},${Math.round(s.z)}`;
-    if (key !== lastKey && Date.now() - lastPost > 90) {
+    if (!DEMO && key !== lastKey && Date.now() - lastPost > 90) {
       lastPost = Date.now(); lastKey = key;
       fetch('/dev/pose?src=app', { method: 'POST', body: JSON.stringify(s) }).catch(() => {});
     }
   });
-  setInterval(async () => {
+  if (!DEMO) setInterval(async () => {
     if (realImu()) return;
     try {
       const p = await (await fetch('/dev/pose', { cache: 'no-store' })).json();
@@ -952,8 +953,8 @@ async function main() {
         : '<p class="keys">No saved layouts. On the glasses: swipe in the chat view = layout menu.</p>') +
       '<input id="lname" placeholder="Name, e.g. Bus, Train, Desk, TV" maxlength="24"><button id="lsave">Save current</button>' +
       `<h2>Panels</h2><p class="keys">Stocks (up to 4 symbols): <input id="syms" value="${esc(stockSyms.join(','))}"> ` +
-      `<label><input type="checkbox" id="stocklive"${stockLive ? ' checked' : ''}> live prices in demo mode</label></p>` +
-      `<p class="keys">Calendar ICS URL (secret address; read on this phone): <input id="ics" type="url" value="${esc(icsUrl)}" placeholder="https://calendar.google.com/.../basic.ics"></p>` +
+      (DEMO ? '(demo prices in this build)</p>' : `<label><input type="checkbox" id="stocklive"${stockLive ? ' checked' : ''}> live prices in demo mode</label></p>`) +
+      (DEMO ? '' : `<p class="keys">Calendar ICS URL (secret address; read on this phone): <input id="ics" type="url" value="${esc(icsUrl)}" placeholder="https://calendar.google.com/.../basic.ics"></p>`) +
       '<button id="psave">Save panels</button>' +
       `<h2>Priority</h2><p class="keys">Alert me for a chat with no anchor when:</p>` +
       `<label><input type="checkbox" id="pmen"${prio.mentions ? ' checked' : ''}> a message mentions me (@username, my first name, or a reply to me)</label><br>` +
@@ -981,8 +982,8 @@ async function main() {
     });
     statusEl.querySelector('#psave')!.addEventListener('click', async () => {
       stockSyms = (statusEl.querySelector('#syms') as HTMLInputElement).value.toUpperCase().split(/[ ,]+/).filter(Boolean).slice(0, 4);
-      icsUrl = (statusEl.querySelector('#ics') as HTMLInputElement).value.trim();
-      stockLive = (statusEl.querySelector('#stocklive') as HTMLInputElement).checked;
+      icsUrl = (statusEl.querySelector('#ics') as HTMLInputElement | null)?.value.trim() ?? icsUrl;
+      stockLive = !!(statusEl.querySelector('#stocklive') as HTMLInputElement | null)?.checked;
       await setItem('newparadigm.stocks', stockSyms.join(',')); await setItem('newparadigm.ics', icsUrl); await setItem('newparadigm.stocklive', stockLive ? '1' : '0');
       for (const a of anchors) if (!isChat(a)) await loadPanel(a);
       log('panels saved'); renderStatus();
