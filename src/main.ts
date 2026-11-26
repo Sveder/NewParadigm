@@ -19,6 +19,7 @@ import { makeGestureDetector, startFakeImu, type ImuSample } from './fakeImu';
 import { MockChatSource, type Chat, type ChatSource } from './chats';
 import { setStoreBridge, getItem, setItem } from './store';
 import { tgConfig, TelegramLogin, TelegramChatSource } from './telegram';
+import { CANNED, DevServerSuggestions, type SuggestionSource } from './suggest';
 import { qrTiles, qrCanvas, QR_TILE_W, QR_TILE_H } from './qr';
 import { place, edgeHint, PANEL_W, PANEL_H } from './slide';
 import { angDist, loadAnchors, saveAnchors, MAX_ANCHORS, ZONE_DEG, ZONE_EXIT_DEG, type Anchor } from './anchors';
@@ -29,8 +30,7 @@ const log = (m: string) => {
   console.log(m);
 };
 
-const CANNED = ['On my way.', 'Yes, OK.', 'Later, I am busy.'];
-const VOICE_STUB = 'Speak (voice: not yet)';
+const VOICE_ITEM = 'Voice (speak a reply)';
 
 // ---------- glasses display: one queue, so a rebuild and an update never overlap ----------
 type Page = { containerTotalNum: number; textObject?: TextContainerProperty[]; listObject?: ListContainerProperty[]; imageObject?: ImageContainerProperty[] };
@@ -201,14 +201,44 @@ async function main() {
     glanceKey = '';
     return refreshGlance();
   };
+  // ---------- reply suggestions (Claude through the dev server, else canned) ----------
+  const suggester: SuggestionSource = new DevServerSuggestions();
+  const sugg = new Map<string, { key: string; replies: string[]; source: string; p?: Promise<void> }>();
+  /** Fetch suggestions for a chat (cached until its last message changes). */
+  async function prefetch(a: Anchor) {
+    const msgs = await chats.lastMessages(a.chatId, 8);
+    const key = msgs.length ? `${msgs[msgs.length - 1].t}|${msgs.length}` : 'none';
+    const old = sugg.get(a.chatId);
+    if (old && old.key === key) return old.p;
+    const e = { key, replies: CANNED.slice(), source: 'loading' as string, p: undefined as Promise<void> | undefined };
+    sugg.set(a.chatId, e);
+    e.p = (async () => {
+      const me = await chats.me();
+      const r = await suggester.suggest({ chat: a.name, me: me.firstName || 'me', messages: msgs });
+      e.replies = r.replies; e.source = r.source;
+      log(`suggestions for ${a.name}: ${r.source}` + (r.note ? ` (${r.note})` : ''));
+    })();
+    return e.p;
+  }
+  let replyItems: string[] = [];
+  const replyPage = (a: Anchor) => {
+    const s = sugg.get(a.chatId);
+    replyItems = (s?.replies ?? CANNED).map((r) => cut(r, 44));
+    const tag = !s || s.source === 'loading' ? ' (thinking...)' : s.source === 'canned' ? '' : ' (AI)';
+    return disp.show('reply', {
+      containerTotalNum: 2,
+      textObject: [txt(1, 'title', 0, 0, 576, 40, `Reply to ${a.name}${tag}`)],
+      listObject: [list(2, 'replies', 0, 44, 576, 244, replyItems.concat(VOICE_ITEM, 'Cancel'))],
+    });
+  };
   const toReply = (a: Anchor) => {
     mode = 'reply';
     replyTo = a;
-    return disp.show('reply', {
-      containerTotalNum: 2,
-      textObject: [txt(1, 'title', 0, 0, 576, 40, `Reply to ${a.name}: speak or type`)],
-      listObject: [list(2, 'canned', 0, 44, 576, 244, CANNED.concat(VOICE_STUB, 'Cancel'))],
-    });
+    const p = replyPage(a);
+    const s = sugg.get(a.chatId);
+    // Still loading: show the canned replies now, swap in the AI replies when they arrive.
+    if (!s || s.source === 'loading') prefetch(a).then(() => { if (mode === 'reply' && replyTo === a) replyPage(a); });
+    return p;
   };
 
   const toConfirm = (text: string) => {
@@ -246,6 +276,7 @@ async function main() {
       let best: Anchor | null = null, bd = ZONE_DEG;
       for (const a of anchors) { const d = angDist(g.p, g.y, a.pitch, a.yaw); if (d < bd) { bd = d; best = a; } }
       focus = best;
+      if (focus) prefetch(focus);
     }
     const v = view();
     const panels: TextContainerProperty[] = [];
@@ -574,8 +605,8 @@ async function main() {
     else if (mode === 'after') {
       if (anchors.length < MAX_ANCHORS && idx === 0) toViewfinder(); else toGlance();
     } else if (mode === 'reply') {
-      if (idx < CANNED.length) toConfirm(CANNED[idx]);
-      else if (idx === CANNED.length) log('voice reply: not built yet (STT stub)');
+      if (idx < replyItems.length) toConfirm(sugg.get(replyTo!.chatId)?.replies[idx] ?? replyItems[idx]);
+      else if (idx === replyItems.length) log('voice reply: not built yet (STT stub)');
       else toGlance();
     } else if (mode === 'confirm') sendDraft();
     else if (mode === 'glance' && focus) toReply(focus);

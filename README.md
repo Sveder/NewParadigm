@@ -111,3 +111,13 @@ and no bot sit in the middle. `src/telegram.ts` holds the login and `TelegramCha
   (`VITE_TG_API_ID`, `VITE_TG_API_HASH`). Both are gitignored. A client-side MTProto app ships these
   two values in its bundle; they identify the app, not the user.
 - `app.json` whitelists the Telegram WebSocket hosts (`wss://{pluto,venus,aurora,vesta,flora}[-1].web.telegram.org`).
+
+## Reply suggestions (v4)
+
+`src/suggest.ts`: `SuggestionSource` interface. `DevServerSuggestions` posts the last 8 messages to
+`/dev/api/suggest` on the Vite dev server (`dev/api-plugin.ts`). The server calls Claude
+(`claude-haiku-5-5`, or `NP_SUGGEST_MODEL`) with `ANTHROPIC_API_KEY` from `.env.local` or the
+process environment. The key never goes into the app bundle. With no key, no dev server, or an error,
+the app shows the canned replies. Suggestions are fetched when a chat gets the focus, so they are
+ready when you nod. The reply list: 3 suggestions + "Voice" + "Cancel".
+This route works on the dev server only. A store build needs a hosted endpoint (not set up: no public deploy).
