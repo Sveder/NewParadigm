@@ -15,6 +15,7 @@ import {
 } from '@evenrealities/even_hub_sdk';
 import { makeGestureDetector, startFakeImu, type ImuSample } from './fakeImu';
 import { MockChatSource, type Chat, type ChatSource } from './chats';
+import { place, edgeHint, PANEL_W, PANEL_H } from './slide';
 import { angDist, loadAnchors, saveAnchors, MAX_ANCHORS, ZONE_DEG, ZONE_EXIT_DEG, type Anchor } from './anchors';
 
 const logEl = document.getElementById('log')!;
@@ -31,12 +32,20 @@ type Page = { containerTotalNum: number; textObject?: TextContainerProperty[]; l
 
 class Display {
   private q: Promise<unknown> = Promise.resolve();
+  private pending = 0;
+  /** True while a page change or text update still waits in the queue. */
+  get busy() { return this.pending > 0; }
   private first = true;
   private gen = 0;
   private shown = new Map<string, string>();
   page = '';
   constructor(private bridge: EvenAppBridge) {}
-  private run<T>(f: () => Promise<T>) { const p = this.q.then(f, f); this.q = p.catch(() => {}); return p; }
+  private run<T>(f: () => Promise<T>) {
+    this.pending++;
+    const p = this.q.then(f, f).finally(() => this.pending--);
+    this.q = p.catch(() => {});
+    return p;
+  }
 
   show(name: string, page: Page) {
     this.gen++;
@@ -81,6 +90,8 @@ const SQUIGGLE = [
   '~~~ ~~~~~ ~~\n      ~~~~~ ~~~~\n~~~~~~ ~~~\n        ~~~ ~~~~~',
   '~~~~~~ ~~ ~~~\n          ~~ ~~~~\n~~~ ~~~~~~\n     ~~~~~~ ~~',
 ];
+
+const SLIDE_MS = 200;   // slide frame period: 5 fps is enough for now
 
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
@@ -152,28 +163,17 @@ async function main() {
     });
   };
 
-  // Two glance pages: 'on' has a framed chat panel, 'off' only the edge hints.
-  // The frame cannot be removed by a text update, so the page is rebuilt when a chat enters or leaves view.
-  let glanceOn = false;
-  const glancePage = (on: boolean, panel: string) => disp.show('glance', {
-    containerTotalNum: 5,
-    textObject: [
-      txt(1, 'panel', 88, 36, 400, 216, panel, on
-        ? { borderWidth: 2, borderColor: 13, borderRadius: 12, paddingLength: 12, isEventCapture: 1 }
-        : { isEventCapture: 1 }),
-      txt(2, 'hl', 0, 100, 88, 90, ''),
-      txt(3, 'hr', 488, 100, 88, 90, ''),
-      txt(4, 'ht', 88, 0, 400, 34, ''),
-      txt(5, 'hb', 88, 254, 400, 34, ''),
-    ],
-  });
+  // Glance: every pinned chat is a framed panel that slides on the display with the head,
+  // so it looks fixed in the room. A text container cannot move, so the page is rebuilt
+  // when a panel moves (about 5 times a second, only while the head moves).
+  // Containers: 1-4 = chat panels, 5-8 = edge hints (5 also takes the touch events).
+  let glanceKey = '';
   const toGlance = () => {
     mode = 'glance';
     focus = null;
-    glanceOn = false;
-    return glancePage(false, '').then(() => refreshGlance());
+    glanceKey = '';
+    return refreshGlance();
   };
-
   const toReply = (a: Anchor) => {
     mode = 'reply';
     replyTo = a;
@@ -196,13 +196,21 @@ async function main() {
   };
 
   // ---------- glance content ----------
-  async function panelFor(a: Anchor) {
+  const panelText = new Map<string, string>();   // chatId -> panel text (cached; the slide loop is sync)
+  async function loadPanel(a: Anchor) {
     const msgs = await chats.lastMessages(a.chatId, 3);
-    const lines = msgs.map((m) => cut(`${m.mine ? 'You' : m.from}: ${m.text}`, 40));
-    return `${a.name}\n` + lines.join('\n') + '\n\nNod = reply';
+    const lines = msgs.map((m) => cut(`${m.mine ? 'You' : m.from}: ${m.text}`, 30));
+    panelText.set(a.chatId, `${a.name}\n` + lines.join('\n'));
   }
+  const loadPanels = () => Promise.all(anchors.map(loadPanel));
+  // Head pose for the slide: mean of the last 3 samples (0.3 s), so panels follow the head
+  // closely. The chat focus uses the slower 1 s mean (gaze), so a nod does not drop it.
+  const view = () => {
+    const h = hist.slice(-3), n = h.length || 1;
+    return { p: h.reduce((a, s) => a + s.x, 0) / n, y: h.reduce((a, s) => a + s.y, 0) / n - yawOffset };
+  };
 
-  async function refreshGlance() {
+  function refreshGlance() {
     if (mode !== 'glance') return;
     const g = gaze();
     // Keep the current chat until the gaze is clearly away (hysteresis).
@@ -212,36 +220,71 @@ async function main() {
       for (const a of anchors) { const d = angDist(g.p, g.y, a.pitch, a.yaw); if (d < bd) { bd = d; best = a; } }
       focus = best;
     }
-    let panel = '';
-    const h = { hl: '', hr: '', ht: '', hb: '' };
-    if (Date.now() < toastUntil) panel = toast;
-    else if (focus) panel = await panelFor(focus);
-    else if (!anchors.length) panel = 'No chats placed.\nLong press = setup.';
-    else {
-      // Edge arrow toward the nearest chat.
-      let near = anchors[0], nd = Infinity;
-      for (const a of anchors) { const d = angDist(g.p, g.y, a.pitch, a.yaw); if (d < nd) { nd = d; near = a; } }
-      const dp = near.pitch - g.p, dy = near.yaw - g.y, nm = cut(near.name, 9);
-      if (Math.abs(dy) >= Math.abs(dp)) { if (dy > 0) h.hr = `  >>\n${nm}`; else h.hl = `<<\n${nm}`; }
-      else if (dp > 0) h.ht = `^ ${near.name} ^`; else h.hb = `v ${near.name} v`;
+    const v = view();
+    const panels: TextContainerProperty[] = [];
+    const hints: Record<string, string> = { hl: '', hr: '', ht: '', hb: '' };
+    if (Date.now() < toastUntil) {
+      // A toast is fixed to the display centre, not to the room.
+      panels.push(txt(1, 'p1', 123, 56, PANEL_W, PANEL_H, toast, { borderWidth: 2, borderColor: 15, borderRadius: 12, paddingLength: 12 }));
+    } else if (!anchors.length) {
+      panels.push(txt(1, 'p1', 123, 56, PANEL_W, PANEL_H, 'No chats placed.\nLong press = setup.'));
+    } else {
+      let near: { a: Anchor; d: number; cx: number; cy: number } | null = null;
+      // The focused chat first, then the others by distance. A panel that overlaps a panel
+      // already placed is skipped: text containers have no background, so overlap is unreadable.
+      const order = anchors.slice().sort((a, b) =>
+        (focus?.chatId === b.chatId ? 1 : 0) - (focus?.chatId === a.chatId ? 1 : 0) ||
+        angDist(v.p, v.y, a.pitch, a.yaw) - angDist(v.p, v.y, b.pitch, b.yaw));
+      const hit = (r: { x: number; y: number; w: number; h: number }) => panels.some((o) =>
+        r.x < o.xPosition! + o.width! && o.xPosition! < r.x + r.w && r.y < o.yPosition! + o.height! && o.yPosition! < r.y + r.h);
+      for (const a of order) {
+        const isFocus = focus?.chatId === a.chatId;
+        const body = (panelText.get(a.chatId) ?? a.name) + (isFocus ? '\nNod = reply' : '');
+        const pl = place(a.pitch, a.yaw, v, body);
+        if (pl.onScreen && hit(pl)) continue;
+        if (pl.onScreen && panels.length < 4) {
+          const id = panels.length + 1;
+          panels.push(txt(id, 'p' + id, pl.x, pl.y, pl.w, pl.h, pl.content, isFocus
+            ? { borderWidth: 2, borderColor: 15, borderRadius: 12, paddingLength: 12 }
+            : { borderWidth: 1, borderColor: 7, borderRadius: 12, paddingLength: 12 }));
+        } else {
+          const d = angDist(v.p, v.y, a.pitch, a.yaw);
+          if (!near || d < near.d) near = { a, d, cx: pl.cx, cy: pl.cy };
+        }
+      }
+      // Edge arrow toward the nearest chat, when no chat is in view.
+      if (!panels.length && near) {
+        const h = edgeHint(near.cx, near.cy, near.a.name);
+        hints[h.side] = h.side === 'hl' || h.side === 'hr' ? h.text.replace(near.a.name, cut(near.a.name, 9)) : h.text;
+      }
     }
-    if (mode !== 'glance') return;
-    const on = !!(focus || Date.now() < toastUntil);
-    if (on !== glanceOn) { glanceOn = on; await glancePage(on, panel); }
-    disp.text(1, 'panel', panel);
-    disp.text(2, 'hl', h.hl); disp.text(3, 'hr', h.hr); disp.text(4, 'ht', h.ht); disp.text(5, 'hb', h.hb);
+    const page = [
+      ...panels,
+      txt(5, 'hl', 0, 100, 88, 90, hints.hl, { isEventCapture: 1 }),
+      txt(6, 'hr', 488, 100, 88, 90, hints.hr),
+      txt(7, 'ht', 88, 0, 400, 34, hints.ht),
+      txt(8, 'hb', 88, 254, 400, 34, hints.hb),
+    ];
+    // Rebuild only when something changed, and never queue a second rebuild behind a slow one.
+    const key = JSON.stringify(page);
+    if (key === glanceKey || disp.busy) return;
+    glanceKey = key;
+    disp.show('glance', { containerTotalNum: page.length, textObject: page });
   }
 
   setInterval(() => {
     if (mode === 'glance') refreshGlance();
-    else if (mode === 'viewfinder') {
+  }, SLIDE_MS);
+  setInterval(() => {
+    if (mode === 'viewfinder') {
       frame = (frame + 1) % SQUIGGLE.length;
       const g = now();
       disp.text(2, 'vf', SQUIGGLE[frame]);
       disp.text(3, 'vfbot', `p${Math.round(g.p)} y${Math.round(g.y)}\n${pinnedLine()}` + (anchors.length ? '\nDouble tap = done' : ''));
     }
   }, 450);
-  chats.onMessage(() => { renderStatus(); if (mode === 'glance') refreshGlance(); });
+  loadPanels();
+  chats.onMessage(async (id) => { const a = anchors.find((x) => x.chatId === id); if (a) await loadPanel(a); renderStatus(); });
 
   // ---------- actions ----------
   const placeHere = () => {
@@ -255,6 +298,7 @@ async function main() {
     if (anchors.length >= MAX_ANCHORS) anchors.shift();
     anchors.push({ chatId: c.id, name: c.name, pitch: pending!.pitch, yaw: pending!.yaw });
     await saveAnchors(bridge, anchors);
+    await loadPanel(anchors[anchors.length - 1]);
     renderStatus();
     log(`anchor: ${c.name} at p${pending!.pitch} y${pending!.yaw}`);
     toAfter(c.name);
