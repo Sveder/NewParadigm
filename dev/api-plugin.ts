@@ -1,8 +1,14 @@
 // Dev-only HTTP endpoints on the Vite dev server (`vite` / `npm run dev`; not in the app build).
 // Keys come from the server environment (.env.local or the process env) and never reach the bundle.
 //   POST /dev/api/suggest  reply suggestions from Claude (ANTHROPIC_API_KEY), else canned replies
+//   POST /dev/api/stt      speech to text: raw PCM (16 kHz, s16le, mono) -> faster-whisper on this machine
 import type { Plugin, Connect } from 'vite';
 import type { ServerResponse } from 'node:http';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { writeFileSync, mkdtempSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 
 type Env = Record<string, string>;
 const CANNED = ['On my way.', 'Yes, OK.', 'Later, I am busy.'];
@@ -50,6 +56,47 @@ async function suggest(env: Env, body: { chat?: string; me?: string; messages?: 
   } catch { return { replies: CANNED, source: 'canned', note: 'Claude answer was not JSON' }; }
 }
 
+// ---------- speech to text (local faster-whisper worker) ----------
+let worker: ChildProcessWithoutNullStreams | null = null;
+let ready: Promise<void> | null = null;
+const waiting = new Map<number, (r: Record<string, unknown>) => void>();
+let seq = 0;
+const tmp = mkdtempSync(join(tmpdir(), 'np-stt-'));
+
+function startWorker(env: Env) {
+  const py = env.NP_STT_PYTHON || 'python3';
+  if (!existsSync(py)) throw new Error('no python with faster-whisper (set NP_STT_PYTHON)');
+  worker = spawn(py, [join(process.cwd(), 'dev/stt_worker.py')], { env: { ...process.env, NP_STT_MODEL: env.NP_STT_MODEL || 'base', OMP_NUM_THREADS: '4' } });
+  ready = new Promise((res, rej) => {
+    const rl = createInterface({ input: worker!.stdout });
+    rl.on('line', (l) => {
+      let j: Record<string, unknown>; try { j = JSON.parse(l); } catch { return; }
+      if (j.ready) { console.log('[stt] model ready:', j.ready, j.load_secs + ' s'); res(); return; }
+      const cb = waiting.get(j.id as number); if (cb) { waiting.delete(j.id as number); cb(j); }
+    });
+    worker!.on('exit', (c) => { worker = null; ready = null; rej(new Error('stt worker exit ' + c)); for (const cb of waiting.values()) cb({ error: 'worker exit' }); waiting.clear(); });
+  });
+  worker.stderr.on('data', () => { /* model download / warnings: ignore */ });
+}
+
+function wav16k(pcm: Buffer) {
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVE', 8); h.write('fmt ', 12);
+  h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(16000, 24);
+  h.writeUInt32LE(32000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([h, pcm]);
+}
+
+async function stt(env: Env, pcm: Buffer, lang?: string) {
+  if (!worker) startWorker(env);
+  await ready;
+  const id = ++seq, path = join(tmp, id + '.wav');
+  writeFileSync(path, wav16k(pcm));
+  const t = Date.now();
+  const r = await new Promise<Record<string, unknown>>((res) => { waiting.set(id, res); worker!.stdin.write(JSON.stringify({ id, wav: path, lang }) + '\n'); });
+  return { ...r, audioSecs: +(pcm.length / 32000).toFixed(2), totalSecs: +((Date.now() - t) / 1000).toFixed(2), engine: 'faster-whisper ' + (env.NP_STT_MODEL || 'base') + ' (local)' };
+}
+
 export function devApi(env: Env): Plugin {
   return {
     name: 'np-dev-api',
@@ -59,6 +106,14 @@ export function devApi(env: Env): Plugin {
         if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
         try { json(res, 200, await suggest(env, JSON.parse((await readBody(req)).toString() || '{}'))); }
         catch (e) { json(res, 200, { replies: CANNED, source: 'canned', note: 'error: ' + String((e as Error).message).slice(0, 80) }); }
+      });
+      server.middlewares.use('/dev/api/stt', async (req, res) => {
+        if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
+        try {
+          const pcm = await readBody(req, 16000 * 2 * 60);   // max 60 s
+          const lang = new URL(req.url || '/', 'http://x').searchParams.get('lang') || undefined;
+          json(res, 200, await stt(env, pcm, lang));
+        } catch (e) { json(res, 500, { error: String((e as Error).message).slice(0, 120) }); }
       });
     },
   };

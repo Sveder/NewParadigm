@@ -20,6 +20,7 @@ import { MockChatSource, type Chat, type ChatSource } from './chats';
 import { setStoreBridge, getItem, setItem } from './store';
 import { tgConfig, TelegramLogin, TelegramChatSource } from './telegram';
 import { CANNED, DevServerSuggestions, type SuggestionSource } from './suggest';
+import { Recorder, DevServerStt, type SttSource } from './voice';
 import { qrTiles, qrCanvas, QR_TILE_W, QR_TILE_H } from './qr';
 import { place, edgeHint, PANEL_W, PANEL_H } from './slide';
 import { angDist, loadAnchors, saveAnchors, MAX_ANCHORS, ZONE_DEG, ZONE_EXIT_DEG, type Anchor } from './anchors';
@@ -145,7 +146,7 @@ async function main() {
   const now = () => ({ p: raw.x, y: raw.y - yawOffset });
 
   // ---------- state ----------
-  type Mode = 'login' | 'viewfinder' | 'pick' | 'after' | 'glance' | 'reply' | 'confirm';
+  type Mode = 'login' | 'viewfinder' | 'pick' | 'after' | 'glance' | 'reply' | 'voice' | 'confirm';
   let mode: Mode = 'glance';
   let pending: { pitch: number; yaw: number } | null = null;
   let focus: Anchor | null = null;
@@ -240,6 +241,44 @@ async function main() {
     if (!s || s.source === 'loading') prefetch(a).then(() => { if (mode === 'reply' && replyTo === a) replyPage(a); });
     return p;
   };
+
+  // ---------- voice reply: G2 microphone -> speech to text -> confirm ----------
+  const rec = new Recorder(bridge);
+  const stt: SttSource = new DevServerStt();
+  let voiceTimer = 0;
+  const voiceText = (note: string) => `Voice reply to ${replyTo!.name}\n\n${note}\n\nTap = stop    Double tap = cancel`;
+  async function toVoice() {
+    mode = 'voice';
+    await disp.show('voice', {
+      containerTotalNum: 1,
+      textObject: [txt(1, 'voice', 48, 40, 480, 208, voiceText('Listening... speak now.'),
+        { borderWidth: 2, borderColor: 13, borderRadius: 10, paddingLength: 12, isEventCapture: 1 })],
+    });
+    const ok = await rec.start();
+    log('microphone on: ' + ok);
+    clearInterval(voiceTimer);
+    voiceTimer = window.setInterval(() => {
+      if (mode !== 'voice' || !rec.on) { clearInterval(voiceTimer); return; }
+      const bar = '|'.repeat(Math.round(rec.level() * 20)).padEnd(20, '.');
+      disp.text(1, 'voice', voiceText(`Listening ${rec.seconds.toFixed(1)} s\n${bar}`));
+      if (Date.now() - rec.startedAt > 20000) stopVoice(true);   // 20 s max
+    }, 300);
+  }
+  async function stopVoice(use: boolean) {
+    clearInterval(voiceTimer);
+    const pcm = await rec.stop();
+    if (!use) { toReply(replyTo!); return; }
+    disp.text(1, 'voice', voiceText(`Writing it down (${(pcm.length / 32000).toFixed(1)} s)...`));
+    const r = await stt.transcribe(pcm);
+    log(`speech to text: ${r.engine}, ${r.secs ?? '?'} s` + (r.error ? ', error ' + r.error : ''));
+    if (mode !== 'voice') return;
+    if (r.text) toConfirm(r.text);
+    else {
+      toast = r.error ? 'Voice: no speech service.\n' + cut(r.error, 40) : 'Voice: I heard nothing.';
+      toastUntil = Date.now() + 2500;
+      toReply(replyTo!);
+    }
+  }
 
   const toConfirm = (text: string) => {
     mode = 'confirm';
@@ -581,6 +620,7 @@ async function main() {
 
   // ---------- touch input (ring / temple) ----------
   bridge.onEvenHubEvent(async (event) => {
+    if (event.audioEvent) { rec.push(event.audioEvent.audioPcm); return; }
     const sys = event.sysEvent;
     if (sys?.eventType === OsEventTypeList.IMU_DATA_REPORT) {
       if (sys.imuData) { realImuAt = Date.now(); onImu({ x: sys.imuData.x ?? 0, y: sys.imuData.y ?? 0, z: sys.imuData.z ?? 0 }); }
@@ -593,6 +633,11 @@ async function main() {
     if (mode === 'login') {
       if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) useDemo();
       else if (type === OsEventTypeList.CLICK_EVENT && !qrUrl && !waitPw) startQrLogin();
+      return;
+    }
+    if (mode === 'voice') {
+      if (type === OsEventTypeList.CLICK_EVENT) stopVoice(true);
+      else if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) stopVoice(false);
       return;
     }
     if (type === OsEventTypeList.LONG_PRESS_EVENT) { toViewfinder(); return; }
@@ -610,7 +655,7 @@ async function main() {
       if (anchors.length < MAX_ANCHORS && idx === 0) toViewfinder(); else toGlance();
     } else if (mode === 'reply') {
       if (idx < replyItems.length) toConfirm(sugg.get(replyTo!.chatId)?.replies[idx] ?? replyItems[idx]);
-      else if (idx === replyItems.length) log('voice reply: not built yet (STT stub)');
+      else if (idx === replyItems.length) toVoice();
       else toGlance();
     } else if (mode === 'confirm') sendDraft();
     else if (mode === 'glance' && focus) toReply(focus);

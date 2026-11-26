@@ -41,6 +41,8 @@ export class Glasses {
   autoImu = true;
   private imuOn = false;
   onCall?: (method: string, data: unknown, result: unknown) => void;
+  /** Microphone on / off (audioControl). The host then calls emitAudio() with PCM chunks. */
+  onAudio?: (on: boolean, data: unknown) => boolean;
 
   constructor(private canvas: HTMLCanvasElement, private emit: Emit, private storagePrefix = 'g2sim:') {
     canvas.width = W; canvas.height = H;
@@ -64,7 +66,8 @@ export class Glasses {
       case 'getUserInfo': r = { uid: 1, name: 'Simulator', avatar: '', country: 'IL' }; break;
       case 'getGlassesInfo': case 'getDeviceInfo': r = { model: 'g2', sn: 'SIM-0000', status: { connectType: 'connected', isWearing: true, batteryLevel: 80, isCharging: false } }; break;
       case 'imuControl': r = this.imu(d); break;
-      case 'audioControl': r = true; break;   // no microphone in the browser simulator (yet)
+      // The host page (sim.ts) feeds PCM: a test clip or the computer microphone.
+      case 'audioControl': r = this.onAudio ? this.onAudio(!!(d.isOpen ?? d.open ?? d.isOn ?? d.enable), d) : true; break;
       default: r = Promise.reject(new Error('g2sim: method not simulated: ' + msg.method));
     }
     this.onCall?.(msg.method, d, r);
@@ -149,6 +152,11 @@ export class Glasses {
     if (t) return { kind: 'text' as const, c: t };
     const i = p?.imageObject?.find((c) => c.isEventCapture);
     return i ? { kind: 'image' as const, c: i } : null;
+  }
+
+  /** One PCM chunk (16 kHz, s16le, mono) as an audioEvent, like the glasses microphone. */
+  emitAudio(pcm: Uint8Array) {
+    this.emit({ type: 'ListenEvenAppData', method: 'evenHubEvent', data: ['audioEvent', { audioPcm: Array.from(pcm), source: 'glasses' }] });
   }
 
   private emitEvent(type: string, data: Record<string, unknown>) {

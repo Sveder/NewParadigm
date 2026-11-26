@@ -19,6 +19,45 @@ const log = (s: string) => { logEl.textContent = (s + '\n' + logEl.textContent).
 
 // ---------- glasses <-> app bridge (postMessage to the shim in the app iframe) ----------
 const glasses = new Glasses(gcv, (payload) => phone.contentWindow?.postMessage({ g2sim: 'event', payload }, '*'));
+// ---------- microphone: test clip (default) or the computer microphone, as 16 kHz s16le chunks ----------
+const micSel = document.getElementById('micsel') as HTMLSelectElement | null;
+let micStop: (() => void) | null = null;
+const toPcm16 = (f: Float32Array) => {
+  const out = new Uint8Array(f.length * 2), v = new DataView(out.buffer);
+  for (let i = 0; i < f.length; i++) v.setInt16(i * 2, Math.max(-1, Math.min(1, f[i])) * 0x7fff, true);
+  return out;
+};
+async function micOn() {
+  const mode = micSel?.value ?? 'clip';
+  if (mode === 'clip') {
+    // Play the test sentence as if spoken into the glasses: 100 ms chunks in real time.
+    const buf = await (await fetch(q.get('clip') || '/sim-voice-test.wav')).arrayBuffer();
+    const ctx = new OfflineAudioContext(1, 16000 * 30, 16000);
+    const dec = await ctx.decodeAudioData(buf);
+    const f = dec.getChannelData(0);
+    let i = 0;
+    const t = setInterval(() => {
+      if (i >= f.length) { clearInterval(t); return; }
+      glasses.emitAudio(toPcm16(f.subarray(i, i + 1600))); i += 1600;
+    }, 100);
+    micStop = () => clearInterval(t);
+    log('mic: test clip ' + (f.length / 16000).toFixed(1) + ' s');
+  } else {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true } });
+    const ctx = new AudioContext({ sampleRate: 16000 });
+    const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(2048, 1, 1);
+    proc.onaudioprocess = (e) => glasses.emitAudio(toPcm16(e.inputBuffer.getChannelData(0)));
+    src.connect(proc); proc.connect(ctx.destination);
+    micStop = () => { proc.disconnect(); src.disconnect(); stream.getTracks().forEach((x) => x.stop()); ctx.close(); };
+    log('mic: computer microphone');
+  }
+}
+glasses.onAudio = (on) => {
+  micStop?.(); micStop = null;
+  if (on) micOn().catch((e) => log('mic error: ' + e));
+  return true;
+};
 glasses.onCall = (m, d) => { if (m !== 'textContainerUpgrade') log(`${m} ${JSON.stringify(d).slice(0, 110)}`); };
 window.addEventListener('message', async (e) => {
   const m = e.data;

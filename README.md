@@ -121,3 +121,24 @@ process environment. The key never goes into the app bundle. With no key, no dev
 the app shows the canned replies. Suggestions are fetched when a chat gets the focus, so they are
 ready when you nod. The reply list: 3 suggestions + "Voice" + "Cancel".
 This route works on the dev server only. A store build needs a hosted endpoint (not set up: no public deploy).
+
+## Voice reply (v4)
+
+Reply list > "Voice": the app opens the G2 microphone (`bridge.audioControl(true, AudioInputSource.Glasses)`;
+PCM arrives as `audioEvent.audioPcm`, 16 kHz, s16le, mono). Tap = stop, double tap = cancel, 20 s max.
+`src/voice.ts`: `Recorder` and the `SttSource` interface. `DevServerStt` posts the PCM to
+`/dev/api/stt`: faster-whisper (`base`, int8, CPU) runs on the home server in a persistent worker
+(`dev/stt_worker.py`). Audio goes to no third party. Measured: 3.2 s of speech -> 1.7 s.
+`NP_STT_MODEL` (tiny / base / small), `NP_STT_PYTHON` (a Python with faster-whisper).
+
+Browser simulator: "Mic" = test sentence (`public/sim-voice-test.wav`, streamed in 100 ms chunks as
+audio events) or the computer microphone (getUserMedia, resampled to 16 kHz).
+
+Findings (for a store build with no dev server):
+- Web Speech API: Android WebView does not have it (Chromium hides it). iOS WKWebView has the object,
+  but it fails unless the host app declares the speech permission. Do not rely on it.
+- `getUserMedia` for the phone mic failed in the Even app (everything-evenhub issue #11). Use the SDK mic.
+- On-device Whisper in the WebView: whisper.cpp WASM tiny is about 31 MB and needs SharedArrayBuffer
+  (cross-origin isolation); transformers.js whisper-tiny is about 40-75 MB. Expect about real time or
+  slower on a phone. Possible for short push-to-talk clips; not tested on a phone.
+- Other G2 apps send the PCM to a cloud STT (Soniox, Deepgram, Whisper on a VPS).
