@@ -1,4 +1,4 @@
-// Injected into the simulator's glasses panel (glasses.html): a colour room photo behind
+// Injected into the simulator's glasses panel (glasses.html): a 3D room (or a colour room photo) behind
 // the green glasses layers. It pans with the fake head pose from the dev server.
 (() => {
   const BASE = window.__ROOM_BASE || 'http://127.0.0.1:5174';
@@ -8,6 +8,18 @@
   const room = document.createElement('div');
   room.id = 'g2-room';
   room.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none';
+  // World: the 3D room (sim/world.html in an iframe) when WebGL works here, else the room photo.
+  // window.__ROOM_MODE = 'photo' forces the photo.
+  const gl = (() => { try { return !!document.createElement('canvas').getContext('webgl'); } catch (e) { return false; } })();
+  if (window.__ROOM_MODE !== 'photo' && gl) {
+    const f = document.createElement('iframe');
+    f.src = BASE + '/sim/world.html?ppd=' + (window.__ROOM_PPD || 12) + '&dispw=576&pose=' + encodeURIComponent(BASE + '/dev/pose');
+    f.style.cssText = 'position:absolute;inset:0;width:576px;height:288px;border:0;opacity:.6';
+    room.appendChild(f);
+    box.insertBefore(room, box.firstChild);
+    clearInterval(window.__g2RoomTimer);
+    return '3D room view on, base ' + BASE;
+  }
   const img = document.createElement('img');
   img.src = BASE + '/world-desk.jpg';
   img.style.cssText = 'position:absolute;left:0;top:0;width:2400px;height:auto;opacity:.6;' +
@@ -28,5 +40,5 @@
   window.__g2RoomTimer = setInterval(async () => {
     try { const s = await (await fetch(BASE + '/dev/pose', { cache: 'no-store' })).json(); pan(s.x, s.y, s.z); } catch (e) { /* dev server down */ }
   }, 100);
-  return 'room view on, base ' + BASE;
+  return 'room photo on (no WebGL or __ROOM_MODE=photo), base ' + BASE;
 })();

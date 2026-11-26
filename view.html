@@ -10,7 +10,8 @@ h1{color:#7ee08a;font-size:18px;margin:0 0 10px}
 #wrap{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
 #stage{position:relative;width:960px;max-width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:10px;background:#000}
 #room{position:absolute;left:0;top:0;width:300%;height:auto;transition:transform .12s linear;will-change:transform}
-#lens{position:absolute;left:50%;top:40%;width:60%;transform:translate(-50%,-50%);image-rendering:pixelated;pointer-events:none}
+#world3d{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none;display:none}
+#lens{position:absolute;left:50%;top:50%;width:60%;transform:translate(-50%,-50%);image-rendering:pixelated;pointer-events:none}
 #side{width:340px}
 button{background:#262a33;color:#e6e6e6;border:1px solid #7ee08a;border-radius:6px;padding:8px 10px;margin:3px;font-size:14px;cursor:pointer}
 button:active{background:#7ee08a;color:#111}
@@ -21,10 +22,11 @@ h2{color:#7ee08a;font-size:15px;margin:14px 0 6px} .note{color:#9aa3b2;font-size
 <body>
 <h1>G2 room view</h1>
 <div id="wrap">
-  <div id="stage"><img id="room" src="/world-desk.jpg" alt=""><img id="lens" alt=""></div>
+  <div id="stage"><img id="room" src="/world-desk.jpg" alt=""><iframe id="world3d" title="3D world"></iframe><img id="lens" alt=""></div>
   <div id="side">
     <p id="lock" class="note">Click the room for mouse look (Esc = release). Drag also works.</p>
-    <label>Room photo opacity <input id="opacity" type="range" min="10" max="100" value="60"> <span id="opv">60%</span></label>
+    <label>World <select id="worldsel"><option value="3d">3D room</option><option value="photo">Room photo</option></select></label>
+    <label>World opacity <input id="opacity" type="range" min="10" max="100" value="60"> <span id="opv">60%</span></label>
     <h2>Glasses input (ring / temple)</h2>
     <div>
       <button data-in="up">Swipe up</button><button data-in="down">Swipe down</button>
@@ -32,7 +34,7 @@ h2{color:#7ee08a;font-size:15px;margin:14px 0 6px} .note{color:#9aa3b2;font-size
     </div>
     <div id="fakeimu"></div>
     <p class="note">The green layer is the live glasses display from the simulator on the home server.
-    The photo stands for the room you see through the lenses. Photo: "Coding workstation", Wikimedia Commons, CC0.</p>
+    The world stands for the room you see through the lenses. 3D room: procedural three.js scene (sim/world3d.ts). Photo: "Coding workstation", Wikimedia Commons, CC0. URL ?world=photo picks the photo.</p>
   </div>
 </div>
 <script type="module" src="/src/view.ts"></script>
