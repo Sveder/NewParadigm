@@ -15,12 +15,14 @@ if (typeof WebSocket === 'undefined') { console.error('Node.js 22 or newer is ne
 
 try { await fetch(BASE + '/dev/pose'); } catch { console.error(`No dev server at ${BASE}. Start it with: npm run dev`); process.exit(1); }
 
-console.log(`[room] starting the simulator ${SIM} for ${BASE}/ (debug port ${PORT})`);
-const sim = spawn('npx', ['-y', `@evenrealities/evenhub-simulator@${SIM}`, BASE + '/'], {
-  stdio: 'inherit', shell: true,
-  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` },
-});
-sim.on('exit', (c) => process.exit(c ?? 0));
+if (!process.env.G2_NO_SPAWN) {   // G2_NO_SPAWN=1: only inject (tests, or a simulator started by hand)
+  console.log(`[room] starting the simulator ${SIM} for ${BASE}/ (debug port ${PORT})`);
+  const sim = spawn('npx', ['-y', `@evenrealities/evenhub-simulator@${SIM}`, BASE + '/'], {
+    stdio: 'inherit', shell: true,
+    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` },
+  });
+  sim.on('exit', (c) => process.exit(c ?? 0));
+}
 
 const roomJs = async () => `window.__ROOM_BASE=${JSON.stringify(BASE)};\n` +
   await (await fetch(BASE + '/dev-tools/glasses-room.js', { cache: 'no-store' })).text();
