@@ -333,9 +333,13 @@ async function main() {
   };
 
   // Fake head sensor (simulator): local panel, or remote pose posted to /dev/pose.
+  // Real IMU events (glasses, or the browser simulator) win: the fake sensor and the remote
+  // pose are ignored while real samples arrive, so no fake zero pose mixes into real data.
+  let realImuAt = 0;
+  const realImu = () => Date.now() - realImuAt < 1000;
   let remoteUntil = 0, lastPost = 0, lastKey = '', actSeq = -1, remoteAfter = 0;
   const imu = startFakeImu(document.getElementById('fakeimu')!, (s) => {
-    if (Date.now() <= remoteUntil) return;
+    if (realImu() || Date.now() <= remoteUntil) return;
     onImu(s);
     const key = `${Math.round(s.x)},${Math.round(s.y)},${Math.round(s.z)}`;
     if (key !== lastKey && Date.now() - lastPost > 90) {
@@ -344,6 +348,7 @@ async function main() {
     }
   });
   setInterval(async () => {
+    if (realImu()) return;
     try {
       const p = await (await fetch('/dev/pose', { cache: 'no-store' })).json();
       if (actSeq < 0) actSeq = p.actSeq ?? 0;
@@ -366,7 +371,7 @@ async function main() {
   bridge.onEvenHubEvent(async (event) => {
     const sys = event.sysEvent;
     if (sys?.eventType === OsEventTypeList.IMU_DATA_REPORT) {
-      if (sys.imuData) onImu({ x: sys.imuData.x ?? 0, y: sys.imuData.y ?? 0, z: sys.imuData.z ?? 0 });
+      if (sys.imuData) { realImuAt = Date.now(); onImu({ x: sys.imuData.x ?? 0, y: sys.imuData.y ?? 0, z: sys.imuData.z ?? 0 }); }
       return;
     }
     // A missing eventType is CLICK (enum value 0 is not sent on the wire).

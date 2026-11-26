@@ -1,0 +1,131 @@
+// G2 browser simulator page. URL parameters:
+//   app=/          the app URL, loaded in the phone iframe (same dev server or any origin)
+//   ppd=12         glasses display pixels per degree (world scale; passed on to the app)
+//   world=3d|photo|off   glb=URL&glbScale=1&eye=x,y,z   (3D model instead of the procedural room)
+//   imu=0          do not send IMU events      posebus=0   do not POST the pose to /dev/pose
+import { Glasses, W, H, type Action } from './glasses';
+import { createWorld, type World } from './world3d';
+import { attachMouseLook } from './mouselook';
+
+const q = new URLSearchParams(location.search);
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const ppd = Number(q.get('ppd')) || 12;
+const stage = $('stage'), gcv = $<HTMLCanvasElement>('glasses'), frame = $('frame'), photo = $<HTMLImageElement>('photo');
+const phone = $<HTMLIFrameElement>('phone'), logEl = $('log');
+const imuBox = $<HTMLInputElement>('imu'), busBox = $<HTMLInputElement>('posebus');
+imuBox.checked = q.get('imu') !== '0'; busBox.checked = q.get('posebus') !== '0';
+
+const log = (s: string) => { logEl.textContent = (s + '\n' + logEl.textContent).slice(0, 6000); };
+
+// ---------- glasses <-> app bridge (postMessage to the shim in the app iframe) ----------
+const glasses = new Glasses(gcv, (payload) => phone.contentWindow?.postMessage({ g2sim: 'event', payload }, '*'));
+glasses.onCall = (m, d) => { if (m !== 'textContainerUpgrade') log(`${m} ${JSON.stringify(d).slice(0, 110)}`); };
+window.addEventListener('message', async (e) => {
+  const m = e.data;
+  if (e.source !== phone.contentWindow || m?.g2sim !== 'call') return;
+  try { phone.contentWindow!.postMessage({ g2sim: 'ret', id: m.id, result: await glasses.call(m.msg) }, '*'); }
+  catch (err) { phone.contentWindow!.postMessage({ g2sim: 'ret', id: m.id, error: String((err as Error).message ?? err) }, '*'); }
+});
+const appUrl = new URL(q.get('app') || '/', location.href);
+if (!appUrl.searchParams.has('ppd')) appUrl.searchParams.set('ppd', String(ppd));
+phone.src = appUrl.href;
+
+// ---------- display size and world scale ----------
+let world: World | null = null, zoom = 1;
+const layout = () => {
+  zoom = Math.min(stage.clientWidth * 0.7 / W, stage.clientHeight * 0.75 / H);
+  for (const el of [gcv, frame]) { el.style.width = W * zoom + 'px'; el.style.height = H * zoom + 'px'; }
+  world?.setPxPerDeg(ppd * zoom);
+};
+new ResizeObserver(layout).observe(stage);
+
+// ---------- head pose ----------
+const head = { p: 0, y: 0, z: 0 };
+let wave: { axis: 'p' | 'y'; amp: number; t0: number } | null = null;
+const WAVE_MS = 1200;
+const poseNow = () => {
+  const o = { ...head };
+  if (wave) {
+    const k = (performance.now() - wave.t0) / WAVE_MS;
+    if (k >= 1) wave = null;
+    else o[wave.axis] += wave.amp * Math.sin(k * 4 * Math.PI);   // down and back, twice
+  }
+  return o;
+};
+let lastPost = 0;
+const applyPose = () => {
+  const o = poseNow();
+  glasses.pose = { x: o.p, y: o.y, z: o.z };
+  world?.setPose(o.p, o.y, o.z);
+  // Photo: same scale as the display (ppd), clamped at the photo edges.
+  if (photo.style.display !== 'none' && photo.clientWidth) {
+    const k = ppd * zoom, vw = stage.clientWidth, vh = stage.clientHeight, iw = photo.clientWidth, ih = photo.clientHeight;
+    const tx = Math.min(0, Math.max(vw - iw, vw / 2 - iw / 2 - o.y * k)), ty = Math.min(0, Math.max(vh - ih, vh / 2 - ih / 2 + o.p * k));
+    photo.style.transform = `translate(${tx}px, ${ty}px)`;
+  }
+  $('pose').textContent = `pitch ${o.p.toFixed(0)}°, yaw ${o.y.toFixed(0)}°`;
+  if (busBox.checked && performance.now() - lastPost > 90) {
+    lastPost = performance.now();
+    fetch('/dev/pose', { method: 'POST', body: JSON.stringify(glasses.pose) }).catch(() => {});
+  }
+};
+setInterval(applyPose, 100);
+const setHead = (p: number, y: number) => { head.p = p; head.y = y; applyPose(); };
+const ml = attachMouseLook(stage, () => head, setHead, {
+  pitchLimit: 60, yawLimit: 180,
+  onLockChange: (on) => { $('hint').textContent = on ? 'Mouse look ON. Esc = release. Keys work.' : 'Click = mouse look, Esc = release'; },
+});
+const headAct = (a: string) => {
+  if (a === 'nod') wave = { axis: 'p', amp: -25, t0: performance.now() };
+  else if (a === 'shake') wave = { axis: 'y', amp: 30, t0: performance.now() };
+  else if (a === 'centre') setHead(0, 0);
+};
+
+// ---------- input ----------
+const press = (a: Action) => { glasses.input(a); log('input ' + a); };
+document.querySelectorAll<HTMLButtonElement>('button[data-in]').forEach((b) => b.addEventListener('click', () => press(b.dataset.in as Action)));
+document.querySelectorAll<HTMLButtonElement>('button[data-head]').forEach((b) => b.addEventListener('click', () => headAct(b.dataset.head!)));
+const lp = $('lp');
+lp.addEventListener('pointerdown', () => { lp.classList.add('on'); press('long_press'); });
+lp.addEventListener('pointerup', () => { lp.classList.remove('on'); press('long_press_release'); });
+let lHeld = false;
+window.addEventListener('keydown', (e) => {
+  if ((e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'SELECT') return;
+  const k = e.key.toLowerCase();
+  const map: Record<string, () => void> = {
+    w: () => press('up'), s: () => press('down'), ' ': () => press('click'), enter: () => press('click'),
+    d: () => press('double_click'), n: () => headAct('nod'), h: () => headAct('shake'), c: () => headAct('centre'),
+    arrowup: () => setHead(Math.min(60, head.p + 5), head.y), arrowdown: () => setHead(Math.max(-60, head.p - 5), head.y),
+    arrowleft: () => setHead(head.p, ((head.y - 5 + 540) % 360) - 180), arrowright: () => setHead(head.p, ((head.y + 5 + 540) % 360) - 180),
+  };
+  if (k === 'l') { if (!lHeld) { lHeld = true; lp.classList.add('on'); press('long_press'); } e.preventDefault(); return; }
+  if (map[k] && !e.repeat) { map[k](); e.preventDefault(); }
+});
+window.addEventListener('keyup', (e) => {
+  if (e.key.toLowerCase() === 'l' && lHeld) { lHeld = false; lp.classList.remove('on'); press('long_press_release'); }
+});
+imuBox.addEventListener('change', () => { glasses.imuEnabled = imuBox.checked; });
+glasses.imuEnabled = imuBox.checked;
+
+// ---------- world ----------
+const sel = $<HTMLSelectElement>('worldsel');
+const setWorld = async (w: string) => {
+  sel.value = w;
+  $('world').style.display = w === '3d' ? 'block' : 'none';
+  photo.style.display = w === 'photo' ? 'block' : 'none';
+  if (w === 'photo' && !photo.src) photo.src = q.get('photo') || '/world-desk.jpg';
+  if (w === '3d' && !world) {
+    try {
+      world = createWorld($<HTMLCanvasElement>('world'));
+      layout();
+      const glb = q.get('glb');
+      if (glb) await world.loadGlb(glb, { scale: Number(q.get('glbScale')) || 1, eye: q.get('eye')?.split(',').map(Number) as [number, number, number] | undefined });
+    } catch (e) { log('3D world failed: ' + e + ' (photo instead)'); setWorld('photo'); }
+  }
+  applyPose();
+};
+sel.addEventListener('change', () => setWorld(sel.value));
+$<HTMLInputElement>('showframe').addEventListener('change', (e) => { frame.style.display = (e.target as HTMLInputElement).checked ? '' : 'none'; });
+layout();
+setWorld(q.get('world') || '3d');
+Object.assign(window, { g2sim: { glasses, head, setHead, headAct, press, releaseMouse: ml.release } });   // for test scripts

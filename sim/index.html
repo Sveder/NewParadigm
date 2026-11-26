@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>G2 browser simulator</title>
+<style>
+:root{--g:#7ee08a}
+body{background:#0b0d10;color:#e6e6e6;font:14px system-ui,sans-serif;margin:0;padding:14px}
+h1{color:var(--g);font-size:17px;margin:0 0 8px;font-weight:600} h1 small{color:#9aa3b2;font-weight:400;font-size:13px}
+#wrap{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
+#main{flex:1 1 600px;max-width:1100px}
+#stage{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:10px;background:#000;cursor:crosshair}
+#world,#photo{position:absolute;inset:0;width:100%;height:100%}
+#photo{width:300%;height:auto;inset:auto;left:0;top:0;transition:transform .12s linear;display:none}
+#glasses{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);image-rendering:pixelated;mix-blend-mode:screen;pointer-events:none;
+  filter:drop-shadow(0 0 2px rgba(0,255,0,.45))}
+#frame{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:1px dashed rgba(126,224,138,.25);pointer-events:none}
+#hint{position:absolute;left:10px;bottom:8px;color:#cfd6e2;font-size:12px;background:rgba(0,0,0,.45);padding:3px 8px;border-radius:5px;pointer-events:none}
+#controls{margin-top:10px}
+button{background:#262a33;color:#e6e6e6;border:1px solid var(--g);border-radius:6px;padding:7px 10px;margin:2px;font-size:13px;cursor:pointer}
+button:active,button.on{background:var(--g);color:#111}
+.row{margin:4px 0} .k{color:#9aa3b2;font-size:12px} label{margin-right:12px}
+#side{flex:0 0 360px}
+#phone{width:360px;height:640px;border:1px solid #333;border-radius:14px;background:#111418}
+#log{font:11px monospace;color:#9aa3b2;white-space:pre;height:120px;overflow:auto;margin-top:8px;background:#111418;padding:6px;border-radius:6px}
+</style>
+</head>
+<body>
+<h1>G2 browser simulator <small>no install, runs on the Vite dev server</small></h1>
+<div id="wrap">
+  <div id="main">
+    <div id="stage">
+      <canvas id="world"></canvas><img id="photo" alt="">
+      <div id="frame"></div><canvas id="glasses"></canvas>
+      <div id="hint">Click = mouse look, Esc = release</div>
+    </div>
+    <div id="controls">
+      <div class="row">
+        <b>Touch:</b>
+        <button data-in="up">Swipe up (W)</button><button data-in="down">Swipe down (S)</button>
+        <button data-in="click">Tap (Space)</button><button data-in="double_click">Double tap (D)</button>
+        <button id="lp">Long press (hold L)</button>
+      </div>
+      <div class="row">
+        <b>Head:</b>
+        <button data-head="nod">Nod (N)</button><button data-head="shake">Shake (H)</button>
+        <button data-head="centre">Centre (C)</button>
+        <span class="k" id="pose"></span>
+      </div>
+      <div class="row k">
+        <label>World <select id="worldsel"><option value="3d">3D room</option><option value="photo">Room photo</option><option value="off">Off (black)</option></select></label>
+        <label><input type="checkbox" id="showframe" checked> Display outline</label>
+        <label><input type="checkbox" id="imu" checked> IMU events</label>
+        <label><input type="checkbox" id="posebus" checked> Share pose (/dev/pose)</label>
+        Arrows = look in 5 degree steps.
+      </div>
+    </div>
+  </div>
+  <div id="side">
+    <iframe id="phone" name="g2sim-app" title="App (phone WebView)"></iframe>
+    <div id="log"></div>
+  </div>
+</div>
+<script type="module" src="./sim.ts"></script>
+</body>
+</html>
