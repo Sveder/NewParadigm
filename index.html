@@ -13,6 +13,9 @@ button:active{background:#7ee08a;color:#111}
 #world{position:relative;width:100%;aspect-ratio:16/10;overflow:hidden;border-radius:8px;background:#000}
 #worldimg{position:absolute;left:0;top:0;width:150%;height:auto;transition:transform .25s ease-out;will-change:transform;filter:brightness(.8)}
 #hud{position:absolute;left:15%;top:12%;width:70%;mix-blend-mode:screen;pointer-events:none}
+input{background:#1b1f27;color:#e6e6e6;border:1px solid #3a4150;border-radius:6px;padding:9px;font-size:15px;margin:3px}
+#qrbox canvas{background:#fff;padding:8px;border-radius:8px;margin:6px 0}
+#login h2,#status h2{color:#7ee08a;font-size:16px;margin:12px 0 6px}
 #status ul{margin:4px 0;padding-left:20px} #status h2{color:#7ee08a;font-size:16px;margin:12px 0 6px}
 #log{font:12px monospace;color:#9aa3b2;white-space:pre-wrap}
 </style>
@@ -21,6 +24,7 @@ button:active{background:#7ee08a;color:#111}
 <h1>NewParadigm (phone side)</h1>
 <p>Pin chats to places around your desk. Glance there to read them. Nod to reply.</p>
 <p class="keys">Setup: look at a spot, tap = pin, swipe + tap = pick the chat. Glance: nod = reply, double tap = re-centre, long press = setup.</p>
+<div id="login"></div>
 <div id="status"></div>
 <div id="fakeimu"></div>
 <div id="log"></div>

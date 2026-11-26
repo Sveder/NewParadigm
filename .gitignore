@@ -5,3 +5,5 @@ dist/
 *.session
 *.session-journal
 .env
+.env.*
+!.env.example

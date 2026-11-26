@@ -9,12 +9,17 @@ import {
   StartUpPageCreateResult,
   TextContainerProperty,
   TextContainerUpgrade,
+  ImageContainerProperty,
+  ImageRawDataUpdate,
   waitForEvenAppBridge,
   ImuReportPace,
   type EvenAppBridge,
 } from '@evenrealities/even_hub_sdk';
 import { makeGestureDetector, startFakeImu, type ImuSample } from './fakeImu';
 import { MockChatSource, type Chat, type ChatSource } from './chats';
+import { setStoreBridge, getItem, setItem } from './store';
+import { tgConfig, TelegramLogin, TelegramChatSource } from './telegram';
+import { qrTiles, qrCanvas, QR_TILE_W, QR_TILE_H } from './qr';
 import { place, edgeHint, PANEL_W, PANEL_H } from './slide';
 import { angDist, loadAnchors, saveAnchors, MAX_ANCHORS, ZONE_DEG, ZONE_EXIT_DEG, type Anchor } from './anchors';
 
@@ -28,7 +33,7 @@ const CANNED = ['On my way.', 'Yes, OK.', 'Later, I am busy.'];
 const VOICE_STUB = 'Speak (voice: not yet)';
 
 // ---------- glasses display: one queue, so a rebuild and an update never overlap ----------
-type Page = { containerTotalNum: number; textObject?: TextContainerProperty[]; listObject?: ListContainerProperty[] };
+type Page = { containerTotalNum: number; textObject?: TextContainerProperty[]; listObject?: ListContainerProperty[]; imageObject?: ImageContainerProperty[] };
 
 class Display {
   private q: Promise<unknown> = Promise.resolve();
@@ -74,6 +79,16 @@ class Display {
     });
   }
 
+  /** Send image data (PNG bytes) to an image container of the current page. */
+  image(id: number, name: string, bytes: number[]) {
+    const gen = this.gen;
+    return this.run(async () => {
+      if (gen !== this.gen) return;
+      const r = await this.bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: id, containerName: name, imageData: bytes }));
+      if (r !== 'success' && (r as unknown) !== 0) log('image ' + name + ': ' + r);
+    });
+  }
+
   /** Change one text container of the current page. Skips the call when nothing changed. */
   text(id: number, name: string, content: string) {
     if (this.shown.get(name) === content) return;
@@ -109,11 +124,13 @@ async function main() {
   log('waiting for the Even app bridge...');
   const bridge = await waitForEvenAppBridge();
   log('bridge ready');
+  setStoreBridge(bridge);
   const disp = new Display(bridge);
-  const chats: ChatSource = new MockChatSource({ liveEveryMs: 40000 });
-  const chatList: Chat[] = await chats.listChats();
-  let anchors: Anchor[] = await loadAnchors(bridge);
-  log('anchors loaded: ' + anchors.length);
+  // The chat source: Telegram after login, or the demo (mock) chats. Chosen below, after the
+  // page and the state are ready.
+  let chats: ChatSource = new MockChatSource();
+  let chatList: Chat[] = [];
+  let anchors: Anchor[] = [];
 
   // ---------- head pose ----------
   let raw: ImuSample = { x: 0, y: 0, z: 0 };
@@ -128,7 +145,7 @@ async function main() {
   const now = () => ({ p: raw.x, y: raw.y - yawOffset });
 
   // ---------- state ----------
-  type Mode = 'viewfinder' | 'pick' | 'after' | 'glance' | 'reply' | 'confirm';
+  type Mode = 'login' | 'viewfinder' | 'pick' | 'after' | 'glance' | 'reply' | 'confirm';
   let mode: Mode = 'glance';
   let pending: { pitch: number; yaw: number } | null = null;
   let focus: Anchor | null = null;
@@ -293,8 +310,158 @@ async function main() {
       disp.text(3, 'vfbot', `p${Math.round(g.p)} y${Math.round(g.y)}\n${pinnedLine()}` + (anchors.length ? '\nDouble tap = done' : ''));
     }
   }, 450);
-  loadPanels();
-  chats.onMessage(async (id) => { const a = anchors.find((x) => x.chatId === id); if (a) await loadPanel(a); renderStatus(); });
+  const onChatMessage = async (id: string) => { const a = anchors.find((x) => x.chatId === id); if (a) await loadPanel(a); renderStatus(); };
+  let unsub = () => {};
+  /** Switch the chat source (demo <-> Telegram). Anchors are kept per source. */
+  async function useSource(src: ChatSource) {
+    unsub();
+    if (chats !== src) await chats.close?.();
+    chats = src;
+    chatList = await chats.listChats();
+    anchors = await loadAnchors(chats.kind);
+    log(`source: ${chats.kind}, ${chatList.length} chats, ${anchors.length} anchors`);
+    unsub = chats.onMessage(onChatMessage);
+    panelText.clear();
+    await loadPanels();
+    renderStatus();
+  }
+
+  // ---------- Telegram login ----------
+  // Michael's design: the GLASSES show the login QR. The user opens Telegram > Settings >
+  // Devices > Link Desktop Device on the phone and points the phone camera at the lens.
+  const cfg = tgConfig();
+  let tg: TelegramLogin | null = null;
+  let loginAbort: AbortController | null = null;
+  let loginMsg = cfg ? '' : 'No Telegram api_id in this build. Demo mode only.';
+  let qrUrl = '';
+  let waitPw: ((pw: string) => void) | null = null;
+  let waitCode: ((code: string) => void) | null = null;
+  const QR_MAX_MS = 4 * 60000;   // stop asking Telegram for new tokens after 4 minutes
+  const errText = (e: unknown) => String((e as { errorMessage?: string })?.errorMessage ?? (e as Error)?.message ?? e).slice(0, 80);
+
+  const toLogin = (note = '') => {
+    mode = 'login';
+    const right = note || 'Telegram login\n\nPhone: Telegram >\nSettings > Devices >\nLink Desktop Device.\nPoint it at this lens.\n\nDouble tap = demo';
+    const p = disp.show('login', {
+      containerTotalNum: 3,
+      imageObject: [0, 1].map((i) => new ImageContainerProperty({
+        containerID: 20 + i, containerName: 'qr' + i, xPosition: 0, yPosition: i * QR_TILE_H, width: QR_TILE_W, height: QR_TILE_H })),
+      textObject: [txt(1, 'loginTxt', 296, 0, 280, 288, right, { isEventCapture: 1 })],
+    });
+    if (qrUrl && !note) showQr(qrUrl);
+    return p;
+  };
+  async function showQr(url: string) {
+    qrUrl = url;
+    renderLogin();
+    if (mode !== 'login') return;
+    const { tiles, modules, px } = await qrTiles(url);
+    disp.image(20, 'qr0', tiles[0]);
+    disp.image(21, 'qr1', tiles[1]);
+    log(`login QR: ${modules} modules, ${px} px each`);
+  }
+  const askPassword = (hint: string) => new Promise<string>((res) => {
+    waitPw = res;
+    loginMsg = 'Two-step password needed' + (hint ? ` (hint: ${hint})` : '') + '. Type it on this page.';
+    renderLogin();
+    if (mode === 'login') toLogin('Telegram login\n\nPassword needed.\nType it on the\nphone page.\n\nDouble tap = demo');
+  });
+  async function loggedIn() {
+    qrUrl = ''; loginMsg = 'Logged in.'; waitPw = waitCode = null;
+    await setItem('newparadigm.source', 'telegram');
+    await useSource(new TelegramChatSource(tg!.client));
+    toast = 'Telegram: logged in.'; toastUntil = Date.now() + 2500;
+    if (anchors.length) toGlance(); else toViewfinder();
+  }
+  async function startQrLogin() {
+    if (!cfg) return;
+    loginAbort?.abort();
+    const ab = (loginAbort = new AbortController());
+    const stop = setTimeout(() => ab.abort(), QR_MAX_MS);
+    tg ??= await TelegramLogin.create(cfg);
+    loginMsg = 'Scan the QR code on the glasses (or the one below).';
+    toLogin();
+    try {
+      await tg.qrLogin({
+        onQr: (url) => showQr(url), password: askPassword, signal: ab.signal,
+        onPasswordError: (e) => { loginMsg = 'Password: ' + errText(e); renderLogin(); },
+      });
+      await loggedIn();
+    } catch (e) {
+      qrUrl = '';
+      if (ab.signal.aborted && mode === 'login') {
+        loginMsg = 'QR stopped. Press "QR on glasses" for a new code.';
+        toLogin('Telegram login\n\nThe QR code expired.\nTap = new code\nDouble tap = demo');
+      } else if (!ab.signal.aborted) {
+        loginMsg = 'Login error: ' + errText(e);
+        log(loginMsg);
+        if (mode === 'login') toLogin('Telegram login\n\nError:\n' + cut(errText(e), 60) + '\n\nTap = try again\nDouble tap = demo');
+      }
+      renderLogin();
+    } finally { clearTimeout(stop); }
+  }
+  async function startPhoneLogin(phone: string) {
+    if (!cfg) return;
+    loginAbort?.abort();
+    tg ??= await TelegramLogin.create(cfg);
+    qrUrl = '';
+    loginMsg = 'Telegram sends a code to your Telegram app (or SMS). Type it below.';
+    renderLogin();
+    try {
+      await tg.phoneLogin(phone, () => new Promise<string>((res) => { waitCode = res; renderLogin(); }), {
+        password: askPassword,
+        onPasswordError: (e) => { loginMsg = 'Password: ' + errText(e); renderLogin(); },
+        onError: (e) => { loginMsg = 'Login error: ' + errText(e); renderLogin(); },
+      });
+      await loggedIn();
+    } catch (e) { loginMsg = 'Login error: ' + errText(e); renderLogin(); }
+  }
+  async function useDemo() {
+    loginAbort?.abort();
+    qrUrl = ''; loginMsg = 'Demo mode: fixed chats, no Telegram.';
+    await setItem('newparadigm.source', 'demo');
+    await useSource(new MockChatSource({ liveEveryMs: 40000 }));
+    if (anchors.length) toGlance(); else toViewfinder();
+  }
+  async function logout() {
+    await tg?.logout();
+    tg = null;
+    await useDemo();
+    await setItem('newparadigm.source', '');
+    loginMsg = 'Logged out. The session is deleted from this phone.';
+    renderLogin();
+  }
+
+  // Phone page: login panel (second-device QR, phone number + code, 2FA password, demo mode).
+  const loginEl = document.getElementById('login')!;
+  function renderLogin() {
+    const on = chats.kind === 'telegram';
+    loginEl.innerHTML = `<h2>Telegram</h2>` +
+      `<p>Source: <b>${on ? 'Telegram (logged in)' : 'Demo mode'}</b></p>` +
+      (loginMsg ? `<p class="keys" id="loginmsg"></p>` : '') +
+      (qrUrl ? '<div id="qrbox"></div><p class="keys">Second device: Telegram > Settings > Devices > Link Desktop Device, then scan.</p>' : '') +
+      (waitPw ? '<input id="pw" type="password" placeholder="Two-step password" autocomplete="off"><button id="pwgo">Send password</button>' : '') +
+      (waitCode ? '<input id="code" inputmode="numeric" placeholder="Login code" autocomplete="one-time-code"><button id="codego">Sign in</button>' : '') +
+      (cfg && !on ? '<div><button id="qrgo">QR on glasses</button><button id="phonego">Use phone number</button></div><div id="phonebox" hidden><input id="phone" type="tel" placeholder="+1 555 0100"><button id="sendcode">Send code</button></div>' : '') +
+      (on ? '<button id="logout">Log out</button>' : '') +
+      (chats.kind !== 'demo' || cfg ? '<button id="demo">Demo mode</button>' : '');
+    if (loginMsg) loginEl.querySelector('#loginmsg')!.textContent = loginMsg;
+    if (qrUrl) {
+      const { canvas } = qrCanvas(qrUrl, 220, { light: '#fff', dark: '#000', quiet: 3 });
+      // The phone screen shows the usual dark-on-light code; the glasses show light-on-dark.
+      const c2 = document.createElement('canvas'); c2.width = c2.height = 220;
+      const g = c2.getContext('2d')!; g.filter = 'invert(1)'; g.drawImage(canvas, 0, 0);
+      loginEl.querySelector('#qrbox')!.appendChild(c2);
+    }
+    const on_ = (id: string, f: () => void) => loginEl.querySelector('#' + id)?.addEventListener('click', f);
+    on_('qrgo', () => startQrLogin());
+    on_('phonego', () => { (loginEl.querySelector('#phonebox') as HTMLElement).hidden = false; });
+    on_('sendcode', () => { const v = (loginEl.querySelector('#phone') as HTMLInputElement).value.trim(); if (v) startPhoneLogin(v); });
+    on_('codego', () => { const v = (loginEl.querySelector('#code') as HTMLInputElement).value.trim(); if (v && waitCode) { const f = waitCode; waitCode = null; f(v); renderLogin(); } });
+    on_('pwgo', () => { const v = (loginEl.querySelector('#pw') as HTMLInputElement).value; if (v && waitPw) { const f = waitPw; waitPw = null; loginMsg = 'Checking the password...'; f(v); renderLogin(); } });
+    on_('logout', () => logout());
+    on_('demo', () => useDemo());
+  }
 
   // ---------- actions ----------
   const placeHere = () => {
@@ -307,7 +474,7 @@ async function main() {
     anchors = anchors.filter((a) => a.chatId !== c.id);
     if (anchors.length >= MAX_ANCHORS) anchors.shift();
     anchors.push({ chatId: c.id, name: c.name, pitch: pending!.pitch, yaw: pending!.yaw });
-    await saveAnchors(bridge, anchors);
+    await saveAnchors(chats.kind, anchors);
     await loadPanel(anchors[anchors.length - 1]);
     renderStatus();
     log(`anchor: ${c.name} at p${pending!.pitch} y${pending!.yaw}`);
@@ -388,6 +555,11 @@ async function main() {
     const type = event.listEvent?.eventType ?? event.textEvent?.eventType ?? sys?.eventType ?? OsEventTypeList.CLICK_EVENT;
     log(`event ${OsEventTypeList[type] ?? type} in ${mode}` + (event.listEvent ? ' item ' + event.listEvent.currentSelectItemIndex : ''));
 
+    if (mode === 'login') {
+      if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) useDemo();
+      else if (type === OsEventTypeList.CLICK_EVENT && !qrUrl && !waitPw) startQrLogin();
+      return;
+    }
     if (type === OsEventTypeList.LONG_PRESS_EVENT) { toViewfinder(); return; }
     if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) {
       if (mode === 'viewfinder' && anchors.length) toGlance();
@@ -418,13 +590,29 @@ async function main() {
       `<p class="keys">Yaw offset (re-centre): ${Math.round(yawOffset)}°</p>` +
       '<button id="reset">Reset anchors</button><button id="setup">Setup mode</button><button id="recentre">Re-centre</button>';
     statusEl.querySelector('#reset')!.addEventListener('click', async () => {
-      anchors = []; await saveAnchors(bridge, anchors); renderStatus(); log('anchors reset'); toViewfinder();
+      anchors = []; await saveAnchors(chats.kind, anchors); renderStatus(); log('anchors reset'); toViewfinder();
     });
     statusEl.querySelector('#setup')!.addEventListener('click', () => toViewfinder());
     statusEl.querySelector('#recentre')!.addEventListener('click', () => recentre());
   }
   renderStatus();
 
+  // ---------- start: stored Telegram session, else the login QR, else demo mode ----------
+  const pref = await getItem('newparadigm.source');
+  let started = false;
+  if (cfg && pref !== 'demo') {
+    try {
+      tg = await TelegramLogin.create(cfg);
+      if (await tg.resume()) { await useSource(new TelegramChatSource(tg.client)); started = true; loginMsg = 'Logged in.'; }
+    } catch (e) { log('telegram resume: ' + errText(e)); }
+    if (!started) {
+      await useSource(new MockChatSource({ liveEveryMs: 40000 }));
+      renderLogin();
+      startQrLogin();
+      return;
+    }
+  } else await useSource(new MockChatSource({ liveEveryMs: 40000 }));
+  renderLogin();
   if (anchors.length) await toGlance(); else await toViewfinder();
 }
 

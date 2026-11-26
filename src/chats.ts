@@ -1,17 +1,34 @@
-// Chat data layer. The app talks only to ChatSource, so a real Telegram backend
-// can replace MockChatSource later without changes in the glasses code.
-export type Chat = { id: string; name: string };
-export type Message = { from: string; text: string; t: number; mine?: boolean };
+// Chat data layer. The app talks only to ChatSource, so the Telegram backend and the demo
+// (mock) backend are interchangeable.
+export type Chat = { id: string; name: string; unread?: number };
+export type Message = {
+  from: string; text: string; t: number; mine?: boolean;
+  /** Sender id (for the priority filter: "always alert me for this person"). */
+  fromId?: string;
+  /** The message mentions me (Telegram sets this flag for @username and reply-to-me). */
+  mentioned?: boolean;
+  /** The sender is on my Telegram "close friends" list. */
+  closeFriend?: boolean;
+};
+export type Me = { firstName: string; username?: string };
 
 export interface ChatSource {
+  readonly kind: 'demo' | 'telegram';
+  me(): Promise<Me>;
   listChats(): Promise<Chat[]>;
   lastMessages(chatId: string, n?: number): Promise<Message[]>;
   send(chatId: string, text: string): Promise<void>;
+  /** Unread message count of a chat. */
+  unread(chatId: string): number;
+  /** Mark a chat as read (the user looked at it). */
+  markRead(chatId: string): Promise<void>;
   /** Called when any chat gets a new message. Returns an unsubscribe function. */
-  onMessage(cb: (chatId: string) => void): () => void;
+  onMessage(cb: (chatId: string, m: Message) => void): () => void;
+  close?(): Promise<void>;
 }
 
-const MOCK: Record<string, { name: string; msgs: [string, string][] ; extra: [string, string][] }> = {
+type M = [string, string];
+const MOCK: Record<string, { name: string; msgs: M[]; extra: M[] }> = {
   openclaw: { name: 'OpenClaw', msgs: [
     ['Kurt', 'Backup to B2 done, 581 MB.'],
     ['Kurt', 'Boiler question at 17:00?'],
@@ -31,33 +48,55 @@ const MOCK: Record<string, { name: string; msgs: [string, string][] ; extra: [st
     ['Sofia', 'Standup moved to 10:15.'],
     ['Marco', 'PR #42 needs a review.'],
     ['Sofia', 'Demo build is green.'],
-  ], extra: [['Marco', 'Deploy at 15:00, ok?'], ['Sofia', 'Client call in 10 min.']] },
+  ], extra: [['Marco', 'Deploy at 15:00, ok?'], ['Sofia', 'Client call in 10 min.'], ['Marco', '@alex can you check the logs?']] },
+  sam: { name: 'Sam', msgs: [
+    ['Sam', 'Coffee later?'],
+  ], extra: [['Sam', 'I am outside, at the door.'], ['Sam', 'Alex, call me when you can.']] },
 };
+const ME: Me = { firstName: 'Alex', username: 'alex' };
 
+/** Demo mode for judges: fixed chats, a fake new message now and then. */
 export class MockChatSource implements ChatSource {
+  readonly kind = 'demo' as const;
   private msgs = new Map<string, Message[]>();
-  private subs = new Set<(id: string) => void>();
+  private unreadN = new Map<string, number>();
+  private subs = new Set<(id: string, m: Message) => void>();
   constructor(opts: { liveEveryMs?: number } = {}) {
     const now = Date.now();
     for (const [id, c] of Object.entries(MOCK))
-      this.msgs.set(id, c.msgs.map(([from, text], i) => ({ from, text, t: now - (3 - i) * 60000 })));
-    // A fake incoming message now and then, so a glance shows live changes.
+      this.msgs.set(id, c.msgs.map(([from, text], i) => ({ from, fromId: from.toLowerCase(), text, t: now - (3 - i) * 60000 })));
     if (opts.liveEveryMs) {
       let k = 0;
       setInterval(() => {
         const ids = Object.keys(MOCK), id = ids[k % ids.length];
         const ex = MOCK[id].extra[Math.floor(k / ids.length) % MOCK[id].extra.length];
         k++;
-        this.push(id, { from: ex[0], text: ex[1], t: Date.now() });
+        this.incoming(id, ex[0], ex[1]);
       }, opts.liveEveryMs);
     }
   }
-  async listChats() { return Object.entries(MOCK).map(([id, c]) => ({ id, name: c.name })); }
+  /** A fake incoming message (also used by the phone page "Fake message" button). */
+  incoming(id: string, from: string, text: string) {
+    const low = text.toLowerCase();
+    const mentioned = low.includes('@' + ME.username) || new RegExp('\\b' + ME.firstName.toLowerCase() + '\\b').test(low);
+    this.unreadN.set(id, (this.unreadN.get(id) ?? 0) + 1);
+    this.push(id, { from, fromId: from.toLowerCase(), text, t: Date.now(), mentioned, closeFriend: from === 'Sam' });
+  }
+  randomIncoming(chatId?: string) {
+    const ids = Object.keys(MOCK), id = chatId ?? ids[Math.floor(Math.random() * ids.length)];
+    const ex = MOCK[id].extra[Math.floor(Math.random() * MOCK[id].extra.length)];
+    this.incoming(id, ex[0], ex[1]);
+    return id;
+  }
+  async me() { return ME; }
+  async listChats() { return Object.entries(MOCK).map(([id, c]) => ({ id, name: c.name, unread: this.unread(id) })); }
   async lastMessages(chatId: string, n = 3) { return (this.msgs.get(chatId) ?? []).slice(-n); }
   async send(chatId: string, text: string) { this.push(chatId, { from: 'You', text, t: Date.now(), mine: true }); }
-  onMessage(cb: (id: string) => void) { this.subs.add(cb); return () => { this.subs.delete(cb); }; }
+  unread(chatId: string) { return this.unreadN.get(chatId) ?? 0; }
+  async markRead(chatId: string) { this.unreadN.set(chatId, 0); }
+  onMessage(cb: (id: string, m: Message) => void) { this.subs.add(cb); return () => { this.subs.delete(cb); }; }
   private push(id: string, m: Message) {
     this.msgs.get(id)?.push(m);
-    this.subs.forEach((cb) => cb(id));
+    this.subs.forEach((cb) => cb(id, m));
   }
 }

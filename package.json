@@ -15,7 +15,9 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "@evenrealities/even_hub_sdk": "^0.0.16"
+    "@evenrealities/even_hub_sdk": "^0.0.16",
+    "qrcode-generator": "^2.0.4",
+    "telegram": "^2.26.22"
   },
   "devDependencies": {
     "@evenrealities/evenhub-cli": "^0.2.0",
@@ -23,6 +25,7 @@
     "@types/three": "^0.187.0",
     "three": "^0.187.0",
     "typescript": "^7.0.2",
-    "vite": "^8.3.8"
+    "vite": "^8.3.8",
+    "vite-plugin-node-polyfills": "^0.28.0"
   }
 }

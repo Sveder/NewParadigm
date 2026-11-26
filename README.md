@@ -90,3 +90,24 @@ All in [sim/](sim/README.md), written to be reusable in other G2 projects:
 - Mouse look: `sim/mouselook.ts`.
 - 3D world: `sim/world3d.ts`, `sim/world.html`.
 - Browser simulator: `sim/index.html`, `sim/glasses.ts`, `sim/shim.js`, `sim/vite-plugin.ts`.
+
+## Telegram login (v4)
+
+The app is a Telegram user client (GramJS, MTProto over WebSocket) inside the app page. No server
+and no bot sit in the middle. `src/telegram.ts` holds the login and `TelegramChatSource`.
+
+- **QR on the glasses** (default): the app calls `auth.exportLoginToken` and shows
+  `tg://login?token=...` as a QR code on the glasses: light modules on the dark display, 288 px tall
+  (two 288x144 image tiles), 7 px a module. On the phone: Telegram > Settings > Devices >
+  Link Desktop Device, then point the phone at the inside of the lens. The token is refreshed 5 s
+  before it expires. A DC switch (`LoginTokenMigrateTo` + `auth.importLoginToken`) and the 2FA
+  password (typed on the phone page) are handled. After 4 minutes the app stops asking for new
+  tokens; tap = new code.
+- **Phone page**: the same QR (dark on light) for a second device, or phone number + code.
+- **Demo mode**: double tap on the login screen, or the "Demo mode" button. Fixed chats, no network.
+- The session string is stored only with `bridge.setLocalStorage` (plus `localStorage` on the dev
+  server). It is never logged. GramJS logging is off.
+- api_id / api_hash: `.telegram.env` (`TG_API_ID`, `TG_API_HASH`) or `.env.local`
+  (`VITE_TG_API_ID`, `VITE_TG_API_HASH`). Both are gitignored. A client-side MTProto app ships these
+  two values in its bundle; they identify the app, not the user.
+- `app.json` whitelists the Telegram WebSocket hosts (`wss://{pluto,venus,aurora,vesta,flora}[-1].web.telegram.org`).

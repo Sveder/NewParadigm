@@ -56,7 +56,8 @@ export class Glasses {
       case 'createStartUpPageContainer': r = this.setPage(d) ? 0 : 1; break;   // StartUpPageCreateResult
       case 'rebuildPageContainer': r = this.setPage(d); break;
       case 'textContainerUpgrade': r = this.upgradeText(d); break;
-      case 'updateImageRawData': r = await this.updateImage(d); break;
+      // Host int codes (BleEhSendImageResult): 0 = success, 1 = imageException.
+      case 'updateImageRawData': r = (await this.updateImage(d)) ? 0 : 1; break;
       case 'shutDownPageContainer': this.page = null; this.draw(); r = true; break;
       case 'setLocalStorage': localStorage.setItem(this.storagePrefix + d.key, String(d.value ?? '')); r = true; break;
       case 'getLocalStorage': r = localStorage.getItem(this.storagePrefix + d.key) ?? ''; break;
