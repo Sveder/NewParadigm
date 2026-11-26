@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "vite build",
     "sim": "bash tools/sim.sh",
-    "sim:win": "node public/dev-tools/sim-win.mjs"
+    "sim:win": "node public/dev-tools/sim-win.mjs",
+    "check:manifest": "vite build && node tools/check-manifest.mjs"
   },
   "keywords": [],
   "author": "",

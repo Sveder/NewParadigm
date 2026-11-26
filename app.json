@@ -22,6 +22,10 @@
         "wss://vesta-1.web.telegram.org",
         "wss://flora-1.web.telegram.org"
       ]
+    },
+    {
+      "name": "g2-microphone",
+      "desc": "Records your voice on the glasses only while you hold to dictate a reply. The audio goes to your own speech-to-text server and is not stored."
     }
   ],
   "supported_languages": [
