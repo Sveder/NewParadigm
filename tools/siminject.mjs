@@ -7,7 +7,7 @@ const host = process.env.SIM_INSPECTOR || '127.0.0.1:9333';
 const code = process.argv[2] === '-e' ? process.argv[3] : readFileSync(process.argv[2], 'utf8');
 const html = await (await fetch(`http://${host}/`)).text();
 const m = [...html.matchAll(/targeturl">([^<]*)<[\s\S]*?socket\/(\d+)\/(\d+)\/WebPage/g)]
-  .find((x) => x[1].includes('glasses.html'));
+  .find((x) => x[1].includes(process.env.SIM_TARGET || 'glasses.html'));
 if (!m) { console.error('glasses.html target not found'); process.exit(2); }
 
 const ws = new WebSocket(`ws://${host}/socket/${m[2]}/${m[3]}/WebPage`);

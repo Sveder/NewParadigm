@@ -6,7 +6,9 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "sim": "bash tools/sim.sh",
+    "sim:win": "node public/dev-tools/sim-win.mjs"
   },
   "keywords": [],
   "author": "",
