@@ -22,6 +22,7 @@ import { tgConfig, TelegramLogin, TelegramChatSource } from './telegram';
 import { CANNED, DevServerSuggestions, type SuggestionSource } from './suggest';
 import { Recorder, DevServerStt, type SttSource } from './voice';
 import { loadLayouts, saveLayout, deleteLayout, type Layouts } from './layouts';
+import { QuotesPanel, CalendarPanel, type PanelSource } from './panels';
 import { qrTiles, qrCanvas, QR_TILE_W, QR_TILE_H } from './qr';
 import { place, edgeHint, PANEL_W, PANEL_H } from './slide';
 import { angDist, loadAnchors, saveAnchors, MAX_ANCHORS, ZONE_DEG, ZONE_EXIT_DEG, type Anchor } from './anchors';
@@ -173,10 +174,13 @@ async function main() {
     });
   };
 
+  // Pick list: up to 18 chats, then the other panel types (stocks, calendar), then Cancel.
+  let pickList: Chat[] = [];
   const toPick = () => {
     mode = 'pick';
     const used = new Set(anchors.map((a) => a.chatId));
-    const items = chatList.map((c) => (used.has(c.id) ? c.name + ' (move here)' : c.name)).concat('Cancel');
+    pickList = chatList.slice(0, 18).concat(otherPanels().map((p) => ({ id: p.id, name: p.name + ' (panel)' })));
+    const items = pickList.map((c) => cut(used.has(c.id) ? c.name + ' (move here)' : c.name, 40)).concat('Cancel');
     return disp.show('pick', {
       containerTotalNum: 2,
       textObject: [txt(1, 'title', 0, 0, 576, 40, `Chat for p${Math.round(pending!.pitch)} y${Math.round(pending!.yaw)}? Swipe, tap`)],
@@ -299,9 +303,29 @@ async function main() {
     });
   };
 
+  // ---------- other panel types (behind PanelSource) ----------
+  let stockSyms = ((await getItem('newparadigm.stocks')) || 'AAPL,MSFT,NVDA').split(',').filter(Boolean);
+  let icsUrl = await getItem('newparadigm.ics');
+  let stockLive = (await getItem('newparadigm.stocklive')) === '1';
+  const quotesP = new QuotesPanel(stockSyms), calP = new CalendarPanel(icsUrl);
+  const otherPanels = (): PanelSource[] => {
+    quotesP.symbols = stockSyms; quotesP.demo = chats.kind === 'demo' && !stockLive;
+    if (calP.url !== icsUrl) calP.setUrl(icsUrl);
+    return [quotesP, calP];
+  };
+  const isChat = (a: Anchor) => !a.chatId.startsWith('panel:');
+  // Quotes and calendar change slowly: refresh them once a minute.
+  setInterval(() => { for (const a of anchors) if (!isChat(a)) loadPanel(a); }, 60000);
+
   // ---------- glance content ----------
   const panelText = new Map<string, string>();   // chatId -> panel text (cached; the slide loop is sync)
   async function loadPanel(a: Anchor) {
+    const ps = otherPanels().find((p) => p.id === a.chatId);
+    if (ps) {
+      const r = await ps.lines();
+      panelText.set(a.chatId, `${a.name}${r.note ? ' (' + r.note + ')' : ''}\n` + r.lines.map((l) => cut(l, 30)).join('\n'));
+      return;
+    }
     const msgs = await chats.lastMessages(a.chatId, 3);
     const lines = msgs.map((m) => cut(`${m.mine ? 'You' : m.from}: ${m.text}`, 30));
     panelText.set(a.chatId, `${a.name}\n` + lines.join('\n'));
@@ -348,7 +372,7 @@ async function main() {
         r.x < o.xPosition! + o.width! && o.xPosition! < r.x + r.w && r.y < o.yPosition! + o.height! && o.yPosition! < r.y + r.h);
       for (const a of order) {
         const isFocus = focus?.chatId === a.chatId;
-        const body = (panelText.get(a.chatId) ?? a.name) + (isFocus ? '\nNod = reply' : '');
+        const body = (panelText.get(a.chatId) ?? a.name) + (isFocus && isChat(a) ? '\nNod = reply' : '');
         const pl = place(a.pitch, a.yaw, v, body);
         if (pl.onScreen && hit(pl)) continue;
         if (pl.onScreen && panels.length < 4) {
@@ -625,7 +649,7 @@ async function main() {
   // ---------- gestures (nod / shake) ----------
   const detect = makeGestureDetector((gst) => {
     log('gesture: ' + gst + ' in ' + mode);
-    if (mode === 'glance' && gst === 'nod' && focus) toReply(focus);
+    if (mode === 'glance' && gst === 'nod' && focus) { if (isChat(focus)) toReply(focus); }
     // SEND SAFETY: a nod never sends. Only a ring / temple tap on the confirm screen sends.
     else if (mode === 'confirm') { if (gst === 'shake') toGlance(); else log('nod on confirm: ignored (tap = send)'); }
     else if (mode === 'reply' && gst === 'shake') toGlance();
@@ -713,7 +737,7 @@ async function main() {
     }
     const idx = event.listEvent?.currentSelectItemIndex ?? 0;
     if (mode === 'viewfinder') placeHere();
-    else if (mode === 'pick') { if (idx < chatList.length) assign(chatList[idx]); else toViewfinder(); }
+    else if (mode === 'pick') { if (idx < pickList.length) assign({ ...pickList[idx], name: pickList[idx].name.replace(/ \(panel\)$/, '') }); else toViewfinder(); }
     else if (mode === 'after') {
       if (anchors.length < MAX_ANCHORS && idx === 0) toViewfinder(); else toGlance();
     } else if (mode === 'reply') {
@@ -725,7 +749,7 @@ async function main() {
       // reply (or a double tap that arrives as two taps) cannot send it.
       if (Date.now() - confirmAt > 600) sendDraft();
     }
-    else if (mode === 'glance' && focus) toReply(focus);
+    else if (mode === 'glance' && focus && isChat(focus)) toReply(focus);
   });
 
   // ---------- phone page status ----------
@@ -741,11 +765,23 @@ async function main() {
         `<li><b>${esc(n)}</b> (${l.map((a) => esc(a.name)).join(', ') || 'empty'}) <button data-load="${esc(n)}">Load</button><button data-del="${esc(n)}">Delete</button></li>`).join('') + '</ul>'
         : '<p class="keys">No saved layouts. On the glasses: swipe in the chat view = layout menu.</p>') +
       '<input id="lname" placeholder="Name, e.g. Bus, Train, Desk, TV" maxlength="24"><button id="lsave">Save current</button>' +
+      `<h2>Panels</h2><p class="keys">Stocks (up to 4 symbols): <input id="syms" value="${esc(stockSyms.join(','))}"> ` +
+      `<label><input type="checkbox" id="stocklive"${stockLive ? ' checked' : ''}> live prices in demo mode</label></p>` +
+      `<p class="keys">Calendar ICS URL (secret address; read on this phone): <input id="ics" type="url" value="${esc(icsUrl)}" placeholder="https://calendar.google.com/.../basic.ics"></p>` +
+      '<button id="psave">Save panels</button>' +
       `<h2>Settings</h2><p><label><input type="checkbox" id="shiver"${shiverOn ? ' checked' : ''}> Arrow shivers on a new message</label></p>` +
       (chats instanceof MockChatSource ? '<button id="fakemsg">Demo: new message</button>' : '');
     (statusEl.querySelector('#shiver') as HTMLInputElement).onchange = (e) => {
       shiverOn = (e.target as HTMLInputElement).checked; setItem('newparadigm.shiver', shiverOn ? '1' : '0');
     };
+    statusEl.querySelector('#psave')!.addEventListener('click', async () => {
+      stockSyms = (statusEl.querySelector('#syms') as HTMLInputElement).value.toUpperCase().split(/[ ,]+/).filter(Boolean).slice(0, 4);
+      icsUrl = (statusEl.querySelector('#ics') as HTMLInputElement).value.trim();
+      stockLive = (statusEl.querySelector('#stocklive') as HTMLInputElement).checked;
+      await setItem('newparadigm.stocks', stockSyms.join(',')); await setItem('newparadigm.ics', icsUrl); await setItem('newparadigm.stocklive', stockLive ? '1' : '0');
+      for (const a of anchors) if (!isChat(a)) await loadPanel(a);
+      log('panels saved'); renderStatus();
+    });
     statusEl.querySelector('#lsave')!.addEventListener('click', async () => {
       const n = (statusEl.querySelector('#lname') as HTMLInputElement).value.trim();
       if (!n || !anchors.length) return;

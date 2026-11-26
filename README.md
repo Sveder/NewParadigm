@@ -142,3 +142,15 @@ Findings (for a store build with no dev server):
   (cross-origin isolation); transformers.js whisper-tiny is about 40-75 MB. Expect about real time or
   slower on a phone. Possible for short push-to-talk clips; not tested on a phone.
 - Other G2 apps send the PCM to a cloud STT (Soniox, Deepgram, Whisper on a VPS).
+
+## Other panels (v4)
+
+`src/panels.ts`: `PanelSource` (title + short lines). In setup, the pick list shows "Stocks (panel)"
+and "Calendar (panel)" after the chats. A nod on a panel does nothing (it is not a chat).
+- **Stocks**: Yahoo's chart endpoint (free, no key). It sends no CORS header, so the dev server
+  fetches it: `/dev/api/quotes?s=AAPL,MSFT`. Stooq's CSV route returns 404 now. Demo mode shows fake
+  prices unless "live prices in demo mode" is on. Refresh: once a minute.
+- **Calendar**: the user pastes an ICS URL (for Google: the "secret address in iCal format").
+  `/dev/api/ics` fetches the file (https only, no local hosts, must start with BEGIN:VCALENDAR);
+  the app parses it on the phone and shows the next 3 events. Repeating events (RRULE) are not
+  expanded. TZID times are read as local time. No URL = a demo calendar.

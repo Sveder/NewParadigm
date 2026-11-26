@@ -1,6 +1,8 @@
 // Dev-only HTTP endpoints on the Vite dev server (`vite` / `npm run dev`; not in the app build).
 // Keys come from the server environment (.env.local or the process env) and never reach the bundle.
 //   POST /dev/api/suggest  reply suggestions from Claude (ANTHROPIC_API_KEY), else canned replies
+//   GET  /dev/api/quotes?s=AAPL,MSFT   stock quotes (Yahoo chart endpoint, no key; it sends no CORS header)
+//   GET  /dev/api/ics?url=https://...   an ICS calendar file (calendar hosts send no CORS header)
 //   POST /dev/api/stt      speech to text: raw PCM (16 kHz, s16le, mono) -> faster-whisper on this machine
 import type { Plugin, Connect } from 'vite';
 import type { ServerResponse } from 'node:http';
@@ -97,6 +99,31 @@ async function stt(env: Env, pcm: Buffer, lang?: string) {
   return { ...r, audioSecs: +(pcm.length / 32000).toFixed(2), totalSecs: +((Date.now() - t) / 1000).toFixed(2), engine: 'faster-whisper ' + (env.NP_STT_MODEL || 'base') + ' (local)' };
 }
 
+// ---------- quotes and calendar proxy ----------
+async function quotes(syms: string[]) {
+  const out = [];
+  for (const s of syms.slice(0, 6)) {
+    if (!/^[A-Z0-9.^=-]{1,12}$/i.test(s)) continue;
+    try {
+      const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(s)}?range=1d&interval=1d`,
+        { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(6000) });
+      const m = ((await r.json()) as { chart?: { result?: { meta: Record<string, number> }[] } }).chart?.result?.[0]?.meta;
+      if (m) out.push({ s: s.toUpperCase(), price: m.regularMarketPrice, chg: m.chartPreviousClose ? (m.regularMarketPrice / m.chartPreviousClose - 1) * 100 : 0 });
+    } catch { /* skip this symbol */ }
+  }
+  return out;
+}
+
+async function ics(url: string) {
+  const u = new URL(url.replace(/^webcal:/, 'https:'));
+  if (u.protocol !== 'https:') throw new Error('https only');
+  if (/^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(u.hostname)) throw new Error('no local hosts');
+  const r = await fetch(u, { signal: AbortSignal.timeout(10000), redirect: 'follow' });
+  const t = await r.text();
+  if (!t.startsWith('BEGIN:VCALENDAR')) throw new Error('not an ICS file');
+  return t.slice(0, 2 << 20);
+}
+
 export function devApi(env: Env): Plugin {
   return {
     name: 'np-dev-api',
@@ -106,6 +133,16 @@ export function devApi(env: Env): Plugin {
         if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
         try { json(res, 200, await suggest(env, JSON.parse((await readBody(req)).toString() || '{}'))); }
         catch (e) { json(res, 200, { replies: CANNED, source: 'canned', note: 'error: ' + String((e as Error).message).slice(0, 80) }); }
+      });
+      server.middlewares.use('/dev/api/quotes', async (req, res) => {
+        const s = new URL(req.url || '/', 'http://x').searchParams.get('s') || '';
+        json(res, 200, { quotes: await quotes(s.split(',').map((x) => x.trim()).filter(Boolean)) });
+      });
+      server.middlewares.use('/dev/api/ics', async (req, res) => {
+        try {
+          const t = await ics(new URL(req.url || '/', 'http://x').searchParams.get('url') || '');
+          res.setHeader('Content-Type', 'text/calendar; charset=utf-8'); res.end(t);
+        } catch (e) { json(res, 400, { error: String((e as Error).message).slice(0, 80) }); }
       });
       server.middlewares.use('/dev/api/stt', async (req, res) => {
         if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
