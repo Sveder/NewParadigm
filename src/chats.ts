@@ -18,20 +18,20 @@ const MOCK: Record<string, { name: string; msgs: [string, string][] ; extra: [st
     ['Kurt', 'New parcel at the post office.'],
   ], extra: [['Kurt', 'Withings: 1 new weight reading.'], ['Kurt', 'Trello: 2 cards due today.']] },
   news: { name: 'News group', msgs: [
-    ['Dana', 'Rain from 14:00 in Tel Aviv.'],
-    ['Avi', 'G2 SDK 0.0.17 is out.'],
-    ['Dana', 'Train to Haifa is late 20 min.'],
-  ], extra: [['Avi', 'Hackathon deadline is Sunday.'], ['Dana', 'Road 4 is closed north.']] },
+    ['Emma', 'Rain from 14:00 in the city.'],
+    ['Lucas', 'G2 SDK 0.0.17 is out.'],
+    ['Emma', 'The 8:10 train is late 20 min.'],
+  ], extra: [['Lucas', 'Hackathon deadline is Sunday.'], ['Emma', 'Main road is closed north.']] },
   family: { name: 'Family', msgs: [
-    ['Dana', 'Who takes the kids at 16:00?'],
+    ['Anna', 'Who takes the kids at 16:00?'],
     ['Mom', 'Dinner on Friday at 19:30.'],
-    ['Dana', 'Buy milk on the way.'],
-  ], extra: [['Dana', 'Kids are home.'], ['Mom', 'Bring the big pot.']] },
+    ['Anna', 'Buy milk on the way.'],
+  ], extra: [['Anna', 'Kids are home.'], ['Mom', 'Bring the big pot.']] },
   work: { name: 'Work', msgs: [
-    ['Yael', 'Standup moved to 10:15.'],
-    ['Ron', 'PR #42 needs a review.'],
-    ['Yael', 'Demo build is green.'],
-  ], extra: [['Ron', 'Deploy at 15:00, ok?'], ['Yael', 'Client call in 10 min.']] },
+    ['Sofia', 'Standup moved to 10:15.'],
+    ['Marco', 'PR #42 needs a review.'],
+    ['Sofia', 'Demo build is green.'],
+  ], extra: [['Marco', 'Deploy at 15:00, ok?'], ['Sofia', 'Client call in 10 min.']] },
 };
 
 export class MockChatSource implements ChatSource {
