@@ -11,17 +11,75 @@ Look at a place to read its chat. Nod to reply.
 
 ```
 npm install
-npm run dev          # Vite on port 5174
+npm run dev          # Vite on port 5174 (on the home server it runs as systemd --user newparadigm-dev)
 ```
 
 Three ways to see the app:
 
-1. **Browser simulator, no install:** open `http://<host>:5174/sim/`. See [sim/README.md](sim/README.md).
-2. **Official simulator:** `npx @evenrealities/evenhub-simulator http://<host>:5174/`.
-   On Windows, `node public/dev-tools/sim-win.mjs` also adds the 3D room behind the glasses display.
-   On a Linux server, `tools/sim.sh` runs it under Xvfb with the automation API on port 9898.
+1. **Official simulator with the 3D room and click look** (recommended). See the next section.
+2. **Browser simulator, no install:** open `http://<host>:5174/sim/`. See [sim/README.md](sim/README.md).
 3. **Room view:** `http://<host>:5174/view.html` shows the official simulator's display (through the
    automation API) over the 3D room or the room photo, with mouse look.
+
+## Official simulator: 3D room and click look
+
+`public/dev-tools/glasses-room.js` runs inside the glasses panel of the official simulator
+(`@evenrealities/evenhub-simulator` 0.9.5). It puts the three.js room (`/sim/world.html`) behind the
+green display and adds click look. Nothing in `node_modules` is changed: a launcher starts the
+simulator with a webview debug port and runs the script through that port. The launcher runs the
+script again when the glasses panel reloads.
+
+### Windows (Michael's desktop)
+
+Needs Node.js 22 or newer (Node 24 is on the desktop). The dev server must run on the home server.
+You do not need the repo. In PowerShell or cmd:
+
+```
+curl.exe -o sim-win.mjs http://localhost:5174/dev-tools/sim-win.mjs
+node sim-win.mjs
+```
+
+With the repo checked out, `npm run sim:win` does the same. Another dev server:
+`node sim-win.mjs http://<host>:5174`. Another debug port: `set G2_DEBUG_PORT=9444` first.
+The script starts `npx @evenrealities/evenhub-simulator@0.9.5 http://localhost:5174/` with
+`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333`. When the room is in, the
+console shows `[room] 3D room + click look on`. If it says `no debug port`, the simulator still
+works, without the room.
+
+### Linux (the home server)
+
+```
+npm run sim          # = tools/sim.sh: Xvfb when there is no DISPLAY, automation API on 9898
+```
+
+On the home server it runs as `systemd --user newparadigm-sim`. The WebKitGTK inspector
+(`WEBKIT_INSPECTOR_HTTP_SERVER=127.0.0.1:9333`) is the debug port; `tools/siminject.mjs` uses it.
+
+### Use
+
+- Click the glasses display: mouse look on (Pointer Lock). Move the mouse: the head turns, and the
+  chat panels slide. Esc: release. If the webview refuses Pointer Lock, drag with the left button.
+- Keys in the glasses panel: Left / Right = turn 5 degrees, N = nod, M = shake, C = centre.
+  The simulator's own keys still work: W / Up = swipe up, S / Down = swipe down,
+  Space / Enter = tap, Space twice = double tap, H = long press.
+- The pose goes to the dev server bus `/dev/pose`. The app reads it, so the app's head sensor,
+  the room and the panels move together.
+- No WebGL in the webview: the room photo (`/world-desk.jpg`) is the fallback.
+  `window.__ROOM_MODE = 'photo'` before the script forces it.
+
+### App flow in the simulator
+
+1. Long press (H), or "Setup mode" on the phone page: the viewfinder.
+2. Look at a place, tap (Space): pick a chat (Down, Space). "Place another" or "Done".
+3. Glance: the pinned chats are panels fixed in the room. Turn the head: they slide.
+4. Look at a chat, nod (N): reply list. Tap a reply, nod again: sent. Shake (M): cancel.
+5. Double tap: re-centre (straight ahead = yaw 0).
+
+Known limits of the official simulator 0.9.5: it has no IMU (`imuControl` is rejected), so the
+head pose always comes from the bus. `createStartUpPageContainer` works once per app session; after
+a page reload the app skips it and uses `rebuildPageContainer` (before, this showed
+"startup page: 1"). Only one view should move the bus at a time: an open `/sim/` tab posts its pose
+when you move its head.
 
 ## Simulator improvements
 
