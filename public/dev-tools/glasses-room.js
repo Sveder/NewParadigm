@@ -1,7 +1,7 @@
 // Injected into the simulator's glasses panel (glasses.html): a colour room photo behind
 // the green glasses layers. It pans with the fake head pose from the dev server.
 (() => {
-  const BASE = window.__ROOM_BASE || 'http://127.0.0.1:5173';
+  const BASE = window.__ROOM_BASE || 'http://127.0.0.1:5174';
   const box = document.querySelector('.container');
   if (!box) return 'no .container';
   document.getElementById('g2-room')?.remove();

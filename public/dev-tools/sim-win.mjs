@@ -4,7 +4,7 @@
 // to add the room photo, and adds it again whenever the glasses panel reloads.
 import { spawn } from 'node:child_process';
 
-const BASE = process.env.G2_BASE || 'http://localhost:5173';
+const BASE = process.env.G2_BASE || 'http://localhost:5174';
 const PORT = 9333;
 if (typeof WebSocket === 'undefined') { console.error('Node.js 22 or newer is needed (built-in WebSocket).'); process.exit(1); }
 

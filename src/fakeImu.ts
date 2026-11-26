@@ -62,7 +62,8 @@ export function startFakeImu(panel: HTMLElement, onSample: (s: ImuSample) => voi
   });
 
   setInterval(() => onSample(pattern.length ? pattern.shift()! : { ...base }), 100);
-  return { act };
+  const setBase = (s: ImuSample) => { base.x = Math.round(s.x); base.y = Math.round(s.y); base.z = Math.round(s.z); syncSliders(); };
+  return { act, setBase };
 }
 
 // Gesture detector over the last 1.2 s of samples.
