@@ -60,9 +60,9 @@ assert.match(g.frame(n, true), /<\.<|>\.>|-\.-|'\.'/, 'eyes look away');
 const sl = new DeskCat(); sl.frame(0, true); assert.match(sl.frame(2700, true), /-\.o/, 'asleep: one eye open');
 // The dog: same states, its own art and words.
 const d = new DeskCat(0, undefined, 'dog'); let m = 900000;
-assert.match(d.frame(m, false), /\(__\/____\\__\)/, 'a sleeping dog lies down');
+assert.match(d.frame(m, false), /\(___________\(_____\//, 'a sleeping dog lies down (side view)');
 d.look(m); d.look(m += 1000); d.look(m += 1000); d.tick(m += 2000, false); assert.equal(d.state, 'awake');
-assert.match(d.frame(m += 10, true), /O {2}O/, 'the dog looks at you');
-assert.equal(d.nod(m), true); assert.match(d.frame(m, true), /wag/); assert.match(d.frame(m, true), /\^ {2}\^/);
+assert.match(d.frame(m += 10, true), /O\\___/, 'the dog looks at you');
+assert.equal(d.nod(m), true); assert.match(d.frame(m, true), /wag/); assert.match(d.frame(m, true), /\^\\___/); assert.match(d.frame(m, true), /\/ U/, 'tongue out');
 d.tick(m += 6000, true); d.shake(m); assert.match(d.frame(m += 500, true), /The dog walks off/);
 console.log('cat tests: ok');

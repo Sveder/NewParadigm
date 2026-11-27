@@ -64,28 +64,38 @@ const WALK = [
 ];
 
 
-// ---------- the dog (7 art rows; floppy ears, front view; Michael 27/11: "a better cat or dog") ----------
+// ---------- the dog (side view, 7 rows; Michael 27/11: "a side view looks better") ----------
 export type Species = 'cat' | 'dog';
-const D_TOP = '    __      __', D_EARS = '   /  \\.--./  \\', D_LEGS = '    (_)_||_(_)';
-const dogFace = (eyes: string, snout = '      \\(__)/', top = D_TOP, legs = D_LEGS) =>
-  [top, D_EARS, '   \\_/ ' + eyes + ' \\_/', '     \\  __  /', snout, '     /  ||  \\', legs];
-const dogBed = (eyes: string, z: string) => [z].concat(dogFace(eyes).slice(0, 5), ['   (__/____\\__)']);
 type ArtSet = { sleep: string[][]; peek: string[]; waking: string[][]; awake: string[][]; away: string[][];
   atYou: string[][]; purr: string[][]; walk: string[][]; walkStep: number };
+const D_LEGS = ' (_/   (_/  (_/', D_LEGS2 = '  \\_)   \\_)  \\_)';
+const dogStand = (eye = '@', top = '', tail = '~', tongue = ' ', nose = 'O', legs = D_LEGS) => [top,
+  '         / \\__',
+  '        (    ' + eye + '\\___',
+  '  ' + tail + '_____/         ' + nose,
+  '   /    /   (_____/',
+  '  /|___|_____/ ' + tongue,
+  legs];
+const dogLie = (eye = '-', top = '            z Z') => [top, '',
+  '             / \\__',
+  '            (    ' + eye + '\\___',
+  '  ~_________/        O',
+  ' (___________(_____/',
+  '   (__)(__)    (__)'];
 const DOG: ArtSet = {
-  sleep: [dogBed('-  -', '            z'), dogBed('-  -', '           z Z'), dogBed('-  -', '          Z  z')],
-  peek: dogBed('-  o', '             z'),
-  waking: [dogBed('-  o', '              ?'), dogFace('o  o', '      \\(__)/', '    __  !   __')],
-  awake: [dogFace('o  o'), dogFace('o  o'), dogFace('-  -'), dogFace('o  o')],
-  away: [dogFace('<  <'), dogFace('<  <'), dogFace('-  -'), dogFace('>  >'), dogFace('>  >'), dogFace("'  '")],
-  atYou: [dogFace('O  O', '      \\(__)/', '    __  !   __'), dogFace('O  O')],
-  purr: [dogFace('^  ^', '      \\(UU)/', '    __ <3   __', D_LEGS + '~'),
-         dogFace('^  ^', '      \\(UU)/', '    __   <3 __', D_LEGS + ' ~'),
-         dogFace('^  ^', '      \\(UU)/', ' <3 __      __', D_LEGS + '~')],
-  // Walking away: side view, the lines move right a little each frame.
-  walk: [['', '  / \\__', '(    @\\___', ' /         O', '/   (_____/', '/_____/   U', ''],
-         ['', '  / \\__', '(    @\\___', ' /         O', '/   (_____/', '/_____/  U', '']],
-  walkStep: 3,
+  sleep: [dogLie('-', '             z'), dogLie('-', '            z Z'), dogLie('-', '           Z  z')],
+  peek: dogLie('o', '              z'),
+  waking: [dogLie('o', '               ?'), dogStand('@', '              !')],
+  awake: [dogStand(), dogStand('@', '', '~ '), dogStand('-'), dogStand('@', '', ' ~')],
+  // Looking around: sniffs the air, blinks, turns an ear.
+  away: [dogStand(), dogStand('@', '', '~', ' ', 'o'), dogStand('-'), dogStand('@', '', '~', ' ', 'o'),
+         dogStand('@', '              ?'), dogStand()],
+  atYou: [dogStand('O', '              !'), dogStand('O')],
+  purr: [dogStand('^', '     <3      <3', '\\', 'U'), dogStand('^', '        <3', '/', 'U'),
+         dogStand('^', '   <3     <3', '\\', 'U')],
+  // Walking away to the right: the legs move and the lines shift right a little each frame.
+  walk: [dogStand('@', '', '~', ' ', 'O', D_LEGS), dogStand('@', '', '~', ' ', 'O', D_LEGS2)],
+  walkStep: 1,
 };
 const CAT: ArtSet = { sleep: SLEEP, peek: PEEK, waking: WAKING, awake: AWAKE, away: AWAY, atYou: AT_YOU, purr: PURR, walk: WALK, walkStep: 2 };
 const ARTS: Record<Species, ArtSet> = { cat: CAT, dog: DOG };
