@@ -5,20 +5,47 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NewParadigm</title>
 <style>
-body{background:#111418;color:#e6e6e6;font:16px system-ui,sans-serif;margin:0;padding:20px}
-h1{color:#7ee08a;font-size:20px} button{background:#262a33;color:#e6e6e6;border:1px solid #7ee08a;border-radius:6px;padding:10px 12px;margin:3px;font-size:15px}
-button:active{background:#7ee08a;color:#111}
-#fakeimu label{display:block;margin:6px 0} #fakeimu input{width:60%;vertical-align:middle}
-#fakeimu h2{color:#7ee08a;font-size:16px;margin:16px 0 6px} .keys{color:#9aa3b2;font-size:13px}
+:root{--bg:#0f1216;--card:#171b22;--line:#2a303b;--text:#e6e6e6;--muted:#9aa3b2;--accent:#7ee08a}
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{background:var(--bg);color:var(--text);font:15px/1.45 system-ui,sans-serif;margin:0;padding:16px 14px 28px;accent-color:var(--accent)}
+h1{color:var(--accent);font-size:19px;margin:0 0 6px}
+body>p{margin:0 0 10px}
+h2{color:var(--accent);font-size:15px;font-weight:600;margin:0 0 8px;letter-spacing:.02em}
+h2:not(:first-child){margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+p{margin:6px 0}
+.keys{color:var(--muted);font-size:13px}
+.card,#login,#status,#fakeimu{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+#login:empty,#status:empty,#fakeimu:empty{display:none}
+button{background:#232833;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:0;font:inherit;font-size:14px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:active{background:var(--accent);color:#111}
+button.primary{border-color:var(--accent);color:var(--accent)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+.row{display:flex;gap:8px;align-items:center;margin:8px 0}
+.row input{flex:1 1 auto;min-width:0;margin:0}
+.row button{flex:0 0 auto}
+input,select{background:#10141a;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-size:14px;max-width:100%}
+input:focus,select:focus{outline:none;border-color:var(--accent)}
+select{width:100%;margin-top:4px}
+input[type=checkbox]{width:16px;height:16px;margin:0 8px 0 0;vertical-align:-3px;flex:none}
+.check{display:flex;align-items:flex-start;margin:8px 0;font-size:14px}
+.check input{margin-top:3px}
+label.field{display:block;color:var(--muted);font-size:13px;margin:10px 0 0}
+label.field input{display:block;width:100%;margin-top:4px}
+ul.items{list-style:none;margin:4px 0;padding:0}
+ul.items li{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+ul.items li:last-child{border-bottom:0}
+ul.items li .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+ul.items li button{padding:5px 9px;font-size:13px}
+#fakeimu label{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:14px}
+#fakeimu input[type=range]{flex:1;padding:0;border:0;background:none}
+#fakeimu span[data-v]{width:28px;text-align:right;color:var(--muted)}
 #world{position:relative;width:100%;aspect-ratio:16/10;overflow:hidden;border-radius:8px;background:#000}
 #worldimg{position:absolute;left:0;top:0;width:150%;height:auto;transition:transform .25s ease-out;will-change:transform;filter:brightness(.8)}
 #hud{position:absolute;left:15%;top:12%;width:70%;mix-blend-mode:screen;pointer-events:none}
-input{background:#1b1f27;color:#e6e6e6;border:1px solid #3a4150;border-radius:6px;padding:9px;font-size:15px;margin:3px}
-#qrbox canvas{background:#fff;padding:8px;border-radius:8px;margin:6px 0}
-#login h2,#status h2{color:#7ee08a;font-size:16px;margin:12px 0 6px}
-#status ul{margin:4px 0;padding-left:20px} #status h2{color:#7ee08a;font-size:16px;margin:12px 0 6px}
-#help{background:#171b22;border-radius:8px;padding:8px 12px;margin:10px 0} #help summary{color:#7ee08a;cursor:pointer;font-weight:600} #help h3{color:#7ee08a;font-size:15px;margin:12px 0 4px} #help p,#help li{font-size:14px;line-height:1.4}
-#log{font:12px monospace;color:#9aa3b2;white-space:pre-wrap}
+#qrbox canvas{display:block;background:#fff;padding:8px;border-radius:8px;margin:8px 0;max-width:100%}
+#help{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:12px 0} #help summary{color:var(--accent);cursor:pointer;font-weight:600} #help h3{color:var(--accent);font-size:14px;margin:14px 0 4px} #help p,#help li{font-size:14px;line-height:1.45} #help ol,#help ul{padding-left:20px}
+#log{font:11px/1.4 monospace;color:var(--muted);white-space:pre-wrap;margin-top:12px;opacity:.8}
 </style>
 </head>
 <body>

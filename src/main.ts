@@ -735,13 +735,14 @@ async function main() {
       `<p>Source: <b>${on ? 'Telegram (logged in)' : 'Demo mode'}</b></p>` +
       (loginMsg ? `<p class="keys" id="loginmsg"></p>` : '') +
       (qrUrl ? '<div id="qrbox"></div><p class="keys">Second device: Telegram > Settings > Devices > Link Desktop Device, then scan.</p>' : '') +
-      (waitPw ? '<input id="pw" type="password" placeholder="Two-step password" autocomplete="off"><button id="pwgo">Send password</button>' : '') +
-      (waitCode ? '<input id="code" inputmode="numeric" placeholder="Login code" autocomplete="one-time-code"><button id="codego">Sign in</button>' : '') +
-      (cfg && !on ? '<div><button id="qrgo">QR on glasses</button><button id="phonego">Use phone number</button></div><div id="phonebox" hidden><input id="phone" type="tel" placeholder="+1 555 0100"><button id="sendcode">Send code</button></div>' : '') +
-      (cfg && !on ? `<p class="keys">QR style on the glasses: <select id="qrstyle"><option value="light">light on dark (default)</option><option value="dark">dark on light (if the iPhone cannot read it)</option></select></p>` : '') +
+      (waitPw ? '<div class="row"><input id="pw" type="password" placeholder="Two-step password" autocomplete="off"><button id="pwgo" class="primary">Send password</button></div>' : '') +
+      (waitCode ? '<div class="row"><input id="code" inputmode="numeric" placeholder="Login code" autocomplete="one-time-code"><button id="codego" class="primary">Sign in</button></div>' : '') +
+      (cfg && !on ? '<div class="btns"><button id="qrgo" class="primary">QR on glasses</button><button id="phonego">Use phone number</button></div><div id="phonebox" class="row" hidden><input id="phone" type="tel" placeholder="+1 555 0100"><button id="sendcode">Send code</button></div>' : '') +
+      (cfg && !on ? `<label class="field">QR style on the glasses <select id="qrstyle"><option value="light">light on dark (default)</option><option value="dark">dark on light (if the iPhone cannot read it)</option></select></label>` : '') +
+      '<div class="btns">' +
       (on ? '<button id="logout">Log out</button>' : '') +
       (!on ? '<button id="qrdemo">Preview login QR (demo)</button>' : '') +
-      (chats.kind !== 'demo' || cfg ? '<button id="demo">Demo mode</button>' : '');
+      (chats.kind !== 'demo' || cfg ? '<button id="demo">Demo mode</button>' : '') + '</div>';
     if (loginMsg) loginEl.querySelector('#loginmsg')!.textContent = loginMsg;
     if (qrUrl) {
       const { canvas } = qrCanvas(qrUrl, 220, { light: '#fff', dark: '#000', quiet: 3 });
@@ -955,27 +956,27 @@ async function main() {
   // ---------- phone page status ----------
   const statusEl = document.getElementById('status')!;
   function renderStatus() {
-    const rows = anchors.map((a) => { const n = chats.unread(a.chatId); return `<li><b>${esc(a.name)}</b>${n ? ` (${n} new)` : ''} → pitch ${a.pitch}°, yaw ${a.yaw}°</li>`; }).join('');
+    const rows = anchors.map((a) => { const n = chats.unread(a.chatId); return `<li><span class="grow"><b>${esc(a.name)}</b>${n ? ` (${n} new)` : ''}</span><span class="keys">pitch ${a.pitch}°, yaw ${a.yaw}°</span></li>`; }).join('');
     statusEl.innerHTML = `<h2>Anchors (${anchors.length}/${MAX_ANCHORS})</h2>` +
-      (rows ? `<ul>${rows}</ul>` : '<p class="keys">None. Long press on the glasses = setup.</p>') +
+      (rows ? `<ul class="items">${rows}</ul>` : '<p class="keys">None. Long press on the glasses = setup.</p>') +
       `<p class="keys">Yaw offset (re-centre): ${Math.round(yawOffset)}°</p>` +
-      '<button id="reset">Reset anchors</button><button id="setup">Setup mode</button><button id="recentre">Re-centre</button>' +
+      '<div class="btns"><button id="setup" class="primary">Setup mode</button><button id="recentre">Re-centre</button><button id="reset">Reset anchors</button></div>' +
       `<h2>Layouts</h2>` +
-      (Object.keys(layouts).length ? '<ul>' + Object.entries(layouts).map(([n, l]) =>
-        `<li><b>${esc(n)}</b> (${l.map((a) => esc(a.name)).join(', ') || 'empty'}) <button data-load="${esc(n)}">Load</button><button data-del="${esc(n)}">Delete</button></li>`).join('') + '</ul>'
+      (Object.keys(layouts).length ? '<ul class="items">' + Object.entries(layouts).map(([n, l]) =>
+        `<li><span class="grow"><b>${esc(n)}</b> (${l.map((a) => esc(a.name)).join(', ') || 'empty'})</span><button data-load="${esc(n)}">Load</button><button data-del="${esc(n)}">Delete</button></li>`).join('') + '</ul>'
         : '<p class="keys">No saved layouts. On the glasses: swipe in the chat view = layout menu.</p>') +
-      '<input id="lname" placeholder="Name, e.g. Bus, Train, Desk, TV" maxlength="24"><button id="lsave">Save current</button>' +
-      `<h2>Panels</h2><p class="keys">Stocks (up to 4 symbols): <input id="syms" value="${esc(stockSyms.join(','))}"> ` +
-      (DEMO ? '(demo prices in this build)</p>' : `<label><input type="checkbox" id="stocklive"${stockLive ? ' checked' : ''}> live prices in demo mode</label></p>`) +
-      (DEMO ? '' : `<p class="keys">Calendar ICS URL (secret address; read on this phone): <input id="ics" type="url" value="${esc(icsUrl)}" placeholder="https://calendar.google.com/.../basic.ics"></p>`) +
-      '<button id="psave">Save panels</button>' +
+      '<div class="row"><input id="lname" placeholder="Name: Bus, Desk, TV" maxlength="24"><button id="lsave" class="primary">Save current</button></div>' +
+      `<h2>Panels</h2><label class="field">Stocks (up to 4 symbols)${DEMO ? ', demo prices in this build' : ''} <input id="syms" value="${esc(stockSyms.join(','))}"></label>` +
+      (DEMO ? '' : `<label class="check"><input type="checkbox" id="stocklive"${stockLive ? ' checked' : ''}> Live prices in demo mode</label>`) +
+      (DEMO ? '' : `<label class="field">Calendar ICS URL (secret address; read on this phone) <input id="ics" type="url" value="${esc(icsUrl)}" placeholder="https://calendar.google.com/.../basic.ics"></label>`) +
+      '<div class="btns"><button id="psave" class="primary">Save panels</button></div>' +
       `<h2>Priority</h2><p class="keys">Alert me for a chat with no anchor when:</p>` +
-      `<label><input type="checkbox" id="pmen"${prio.mentions ? ' checked' : ''}> a message mentions me (@username, my first name, or a reply to me)</label><br>` +
-      `<label><input type="checkbox" id="pclose"${prio.close ? ' checked' : ''}> the sender is on my Telegram close friends list</label><br>` +
-      `<p class="keys">These people (names, comma separated): <input id="ppl" value="${esc(prio.people.join(', '))}"> <button id="prsave">Save</button></p>` +
-      `<h2>Settings</h2><p><label><input type="checkbox" id="shiver"${shiverOn ? ' checked' : ''}> Arrow shivers on a new message</label></p>` +
-      `<p><label><input type="checkbox" id="catOn"${catOn ? ' checked' : ''}> Desk cat (near the floor; look 3 times to wake it)</label></p>` +
-      (chats instanceof MockChatSource ? '<button id="fakemsg">Demo: new message</button><button id="fakeprio">Demo: Sam writes (no anchor)</button><button id="fakemention">Demo: Work mentions @alex</button>' : '');
+      `<label class="check"><input type="checkbox" id="pmen"${prio.mentions ? ' checked' : ''}> A message mentions me (@username, my first name, or a reply to me)</label>` +
+      `<label class="check"><input type="checkbox" id="pclose"${prio.close ? ' checked' : ''}> The sender is on my Telegram close friends list</label>` +
+      `<label class="field">These people (names, comma separated)</label><div class="row"><input id="ppl" value="${esc(prio.people.join(', '))}"><button id="prsave" class="primary">Save</button></div>` +
+      `<h2>Settings</h2><label class="check"><input type="checkbox" id="shiver"${shiverOn ? ' checked' : ''}> Arrow shivers on a new message</label>` +
+      `<label class="check"><input type="checkbox" id="catOn"${catOn ? ' checked' : ''}> Desk cat (near the floor; look 3 times to wake it)</label>` +
+      (chats instanceof MockChatSource ? '<h2>Demo events</h2><div class="btns"><button id="fakemsg">New message</button><button id="fakeprio">Sam writes (no anchor)</button><button id="fakemention">Work mentions @alex</button></div>' : '');
     statusEl.querySelector('#fakeprio')?.addEventListener('click', () => (chats as MockChatSource).incoming('sam', 'Sam', 'I am outside, at the door.'));
     statusEl.querySelector('#fakemention')?.addEventListener('click', () => (chats as MockChatSource).incoming('work', 'Marco', '@alex can you check the logs?'));
     (statusEl.querySelector('#catOn') as HTMLInputElement).onchange = (e) => {

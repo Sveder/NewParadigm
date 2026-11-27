@@ -56,6 +56,9 @@ export function startFakeImu(panel: HTMLElement, onSample: (s: ImuSample) => voi
   panel.querySelectorAll<HTMLButtonElement>('button').forEach((b) =>
     b.addEventListener('click', () => act(b.dataset.p!)));
   window.addEventListener('keydown', (e) => {
+    // Typing in a text box on the phone page must not move the fake head (N, S, C, arrows).
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     const k: Record<string, string> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left',
       ArrowRight: 'right', n: 'nod', N: 'nod', s: 'shake', S: 'shake', c: 'centre', C: 'centre' };
     if (k[e.key]) { act(k[e.key]); e.preventDefault(); }
