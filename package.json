@@ -11,7 +11,8 @@
     "sim:win": "node public/dev-tools/sim-win.mjs",
     "check:manifest": "vite build && node tools/check-manifest.mjs",
     "build:demo": "vite build --config vite.demo.config.ts",
-    "demo:suggestions": "node tools/demo-suggestions.ts"
+    "demo:suggestions": "node tools/demo-suggestions.ts",
+    "sim:walk": "node tools/official-walk.mjs"
   },
   "keywords": [],
   "author": "",

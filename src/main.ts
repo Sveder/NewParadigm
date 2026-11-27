@@ -49,7 +49,17 @@ class Display {
   private gen = 0;
   private shown = new Map<string, string>();
   page = '';
+  private lists: string[][] = [];
   constructor(private bridge: EvenAppBridge) {}
+  /** Test hook: a copy of what the app last sent to the glasses, as window.__npGlasses.
+   *  The official simulator draws the glasses in a native view, so tools/official-walk.mjs
+   *  reads this copy through the WebKit inspector instead. */
+  private mirror() {
+    (window as unknown as { __npGlasses: unknown }).__npGlasses = {
+      page: this.page, texts: Object.fromEntries(this.shown), lists: this.lists,
+      all: [...this.shown.values(), ...this.lists.flat()].join('\n'),
+    };
+  }
   private run<T>(f: () => Promise<T>) {
     this.pending++;
     const p = this.q.then(f, f).finally(() => this.pending--);
@@ -62,6 +72,8 @@ class Display {
     this.page = name;
     this.shown.clear();
     for (const t of page.textObject ?? []) this.shown.set(t.containerName!, t.content ?? '');
+    this.lists = (page.listObject ?? []).map((l) => l.itemContainer?.itemName ?? []);
+    this.mirror();
     return this.run(async () => {
       // The host accepts createStartUpPageContainer once per app session. A page reload (Vite
       // reload, F5) keeps the session, and a second call returns 1 (invalid). sessionStorage
@@ -98,6 +110,7 @@ class Display {
   text(id: number, name: string, content: string) {
     if (this.shown.get(name) === content) return;
     this.shown.set(name, content);
+    this.mirror();
     const gen = this.gen;
     return this.run(async () => {
       if (gen !== this.gen) return;   // the page changed meanwhile

@@ -88,6 +88,13 @@ npm run sim          # = tools/sim.sh: Xvfb when there is no DISPLAY, automation
 On the home server it runs as `systemd --user newparadigm-sim`. The WebKitGTK inspector
 (`WEBKIT_INSPECTOR_HTTP_SERVER=127.0.0.1:9333`) is the debug port; `tools/siminject.mjs` uses it.
 
+Walk-through test of the official simulator (Demo mode, no Telegram): `npm run sim:walk [outdir]`
+(= `tools/official-walk.mjs`). It resets the anchors, pins Family and Work with the fake head
+sensor, glances at both, replies (nod, pick, a nod does not send, a tap sends), cancels with a
+shake and opens the QR login preview. Input goes through the automation API (9898), the head pose
+through `/dev/pose`, and the checks read `window.__npGlasses` (a copy of the last glasses page)
+through the inspector. Screenshots: the 576x288 glasses framebuffer, flattened on black.
+
 ### Use
 
 - Click the glasses display: mouse look on (Pointer Lock). Move the mouse: the head turns, and the
