@@ -1,2 +1,3 @@
 public/earth.png: NASA, "The Earth seen from Apollo 17" (AS17-148-22727), public domain, via Wikimedia Commons. Reduced to 144x144 greyscale.
 public/world-desk.jpg: "Coding workstation (Unsplash).jpg", Wikimedia Commons, CC0. Reduced to 2400 px.
+public/world-train.jpg: "Queensland Rail SMU260 carriage interior Beenleigh line, Brisbane P1130671.jpg", Wikimedia Commons, CC0. Reduced to 2400 px.
