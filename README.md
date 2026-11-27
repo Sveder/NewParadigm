@@ -4,6 +4,7 @@ An app for Even Realities G2 glasses. You pin chats to places around your desk.
 Look at a place to read its chat. Nod to reply.
 
 - `src/main.ts` app logic. `src/slide.ts` moves the chat panels with the head, so they look fixed in the room.
+- `src/stable.ts` gives the pose the panels are drawn from: a nod or shake freezes it (the detector still reads the raw sensor), a focused chat ignores head motion under 7 degrees and lets go past 15 degrees, and a low-pass (120 ms) removes jitter. Values are tuned in the simulator, not on real glasses.
 - `src/chats.ts` chat data (mock now; a Telegram source can replace it).
 - `src/fakeImu.ts` fake head sensor and nod/shake detector for simulators.
 
@@ -30,7 +31,7 @@ send safety (a nod or a fast tap never sends; shake cancels), voice reply (test 
 faster-whisper), saved layouts, re-centre, the login QR preview, forward by look. It saves a full
 screenshot and the glasses display for each step, and exits 1 on any failure. Needs the dev server
 and puppeteer (`PUPPETEER_DIR`). `SKIP_AI=1` and `SKIP_VOICE=1` skip the two server calls.
-Unit test: `node tools/test-cat.ts`. Manifest: `npm run check:manifest`.
+Unit tests: `node tools/test-cat.ts`, `node tools/test-stable.ts`. Manifest: `npm run check:manifest`.
 
 ## Static demo build (no dev server)
 

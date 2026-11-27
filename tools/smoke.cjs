@@ -175,9 +175,17 @@ const panelOf = (s, re) => s.texts.find((t) => /^p\d$/.test(t.name) && re.test(t
     await shot('glance-family');
   });
 
+  await step('focus lock: a 5 degree head motion does not move the focused panel', async () => {
+    const x0 = panelOf(await pageState(), /^Family/).x;
+    await head(0, -25, 1500);
+    const x1 = panelOf(await pageState(), /^Family/).x;
+    if (x1 !== x0) throw new Error(`focused panel moved inside the dead zone: x ${x0} -> ${x1}`);
+    return `x ${x0} -> ${x1}`;
+  });
+
   await step('sliding: the panel moves against the head turn', async () => {
     const x0 = panelOf(await pageState(), /^Family/).x;
-    await head(0, -25, 900);
+    await head(0, -10, 900);
     const x1 = panelOf(await waitFor((s) => { const pl = panelOf(s, /^Family/); return pl && pl.x !== x0; }, 3000, 'Family panel to move'), /^Family/).x;
     if (!(x1 < x0)) throw new Error(`head turned right, panel x went ${x0} -> ${x1} (expected smaller)`);
     return `x ${x0} -> ${x1}`;

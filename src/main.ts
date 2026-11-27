@@ -15,6 +15,7 @@ import {
   ImuReportPace,
   type EvenAppBridge,
 } from '@evenrealities/even_hub_sdk';
+import { StablePose } from './stable';
 import { makeGestureDetector, startFakeImu, type ImuSample } from './fakeImu';
 import { MockChatSource, type Chat, type ChatSource, type Message } from './chats';
 import { setStoreBridge, getItem, setItem } from './store';
@@ -452,12 +453,11 @@ async function main() {
     panelText.set(a.chatId, `${a.name}\n` + lines.join('\n'));
   }
   const loadPanels = () => Promise.all(anchors.map(loadPanel));
-  // Head pose for the slide: mean of the last 3 samples (0.3 s), so panels follow the head
-  // closely. The chat focus uses the slower 1 s mean (gaze), so a nod does not drop it.
-  const view = () => {
-    const h = hist.slice(-3), n = h.length || 1;
-    return { p: h.reduce((a, s) => a + s.x, 0) / n, y: h.reduce((a, s) => a + s.y, 0) / n - yawOffset };
-  };
+  // Head pose for the slide: the stable draw pose (src/stable.ts). A nod or shake freezes it,
+  // a focused chat is locked against small head motions, and a low-pass removes jitter.
+  // The nod / shake detector still reads the raw pose. The chat focus uses the 1 s mean (gaze).
+  const stable = new StablePose();
+  const view = () => { stable.focus(focus?.chatId ?? ''); return stable.update(Date.now()); };
 
   function refreshGlance() {
     if (mode !== 'glance') return;
@@ -809,6 +809,7 @@ async function main() {
   };
   const recentre = () => {
     yawOffset = raw.y;
+    stable.reset({ p: raw.x, y: 0 });
     log(`re-centre: yaw offset ${Math.round(yawOffset)}`);
     toast = 'Re-centred.\nYou look straight ahead now.'; toastUntil = Date.now() + 1500;
     renderStatus();
@@ -842,6 +843,7 @@ async function main() {
   });
   const onImu = (s: ImuSample) => {
     raw = s;
+    stable.sample({ p: s.x, y: s.y - yawOffset }, Date.now());
     hist.push(s);
     if (hist.length > 10) hist.shift();
     detect(s);
