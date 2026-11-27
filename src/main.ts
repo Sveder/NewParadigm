@@ -410,10 +410,12 @@ async function main() {
 
   // ---------- desk cat (an extra anchor near the floor, not one of the 4 panels) ----------
   let catOn = (await getItem('newparadigm.cat')) !== '0';   // setting, on by default
-  const cat = new DeskCat(Number(await getItem('newparadigm.catyaw')) || 15);
-  const catAnchor = (): Anchor => ({ chatId: CAT_ID, name: 'Cat', pitch: cat.pitch, yaw: cat.yaw });
+  const cat = new DeskCat(Number(await getItem('newparadigm.catyaw')) || 15, undefined,
+    (await getItem('newparadigm.pet')) === 'cat' ? 'cat' : 'dog');   // desk pet: dog by default (27/11)
+  const catAnchor = (): Anchor => ({ chatId: CAT_ID, name: cat.species === 'dog' ? 'Dog' : 'Cat', pitch: cat.pitch, yaw: cat.yaw });
   let catHintUntil = 0;   // after the cat moves, the edge arrow points to it for a few seconds
-  const CAT_W = 300, CAT_H = 204;
+  const CAT_W = 300;
+  const catH = () => (cat.species === 'dog' ? 248 : 204);   // the dog has 7 art rows + 1 hint row
   const withCat = () => (catOn && anchors.length ? anchors.concat(catAnchor()) : anchors.slice());
   // Quotes and calendar change slowly: refresh them once a minute.
   setInterval(() => { for (const a of anchors) if (!isChat(a)) loadPanel(a); }, 60000);
@@ -506,7 +508,7 @@ async function main() {
         const alertOn = !!alert && Date.now() < alert.until;
         const isTarget = !!carry && isFocus && isChat(a) && a.chatId !== carry.from.chatId;
         if (a.chatId === CAT_ID) {
-          const pc = place(a.pitch, a.yaw, v, cat.frame(Date.now(), isFocus), CAT_W, CAT_H);
+          const pc = place(a.pitch, a.yaw, v, cat.frame(Date.now(), isFocus), CAT_W, catH());
           if (pc.onScreen && !hit(pc) && panels.length < 4) {
             const id = panels.length + 1;
             panels.push(txt(id, 'p' + id, pc.x, pc.y, pc.w, pc.h, pc.content, { borderWidth: 0, paddingLength: 12 }));
@@ -975,7 +977,8 @@ async function main() {
       `<label class="check"><input type="checkbox" id="pclose"${prio.close ? ' checked' : ''}> The sender is on my Telegram close friends list</label>` +
       `<label class="field">These people (names, comma separated)</label><div class="row"><input id="ppl" value="${esc(prio.people.join(', '))}"><button id="prsave" class="primary">Save</button></div>` +
       `<h2>Settings</h2><label class="check"><input type="checkbox" id="shiver"${shiverOn ? ' checked' : ''}> Arrow shivers on a new message</label>` +
-      `<label class="check"><input type="checkbox" id="catOn"${catOn ? ' checked' : ''}> Desk cat (near the floor; look 3 times to wake it)</label>` +
+      `<label class="check"><input type="checkbox" id="catOn"${catOn ? ' checked' : ''}> Desk pet (near the floor; look 3 times to wake it)</label>` +
+      `<label class="field">Desk pet</label><div class="row"><select id="petKind"><option value="dog"${cat.species === 'dog' ? ' selected' : ''}>Dog</option><option value="cat"${cat.species === 'cat' ? ' selected' : ''}>Cat</option></select></div>` +
       (chats instanceof MockChatSource ? '<h2>Demo events</h2><div class="btns"><button id="fakemsg">New message</button><button id="fakeprio">Sam writes (no anchor)</button><button id="fakemention">Work mentions @alex</button></div>' : '');
     statusEl.querySelector('#fakeprio')?.addEventListener('click', () => (chats as MockChatSource).incoming('sam', 'Sam', 'I am outside, at the door.'));
     statusEl.querySelector('#fakemention')?.addEventListener('click', () => (chats as MockChatSource).incoming('work', 'Marco', '@alex can you check the logs?'));
@@ -983,6 +986,11 @@ async function main() {
       catOn = (e.target as HTMLInputElement).checked; setItem('newparadigm.cat', catOn ? '1' : '0');
       if (!catOn && focus?.chatId === CAT_ID) focus = null;
       log('desk cat ' + (catOn ? 'on' : 'off'));
+    };
+    (statusEl.querySelector('#petKind') as HTMLSelectElement).onchange = (e) => {
+      cat.species = (e.target as HTMLSelectElement).value === 'cat' ? 'cat' : 'dog';
+      setItem('newparadigm.pet', cat.species);
+      log('desk pet: ' + cat.species);
     };
     (statusEl.querySelector('#shiver') as HTMLInputElement).onchange = (e) => {
       shiverOn = (e.target as HTMLInputElement).checked; setItem('newparadigm.shiver', shiverOn ? '1' : '0');

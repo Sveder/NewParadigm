@@ -27,11 +27,11 @@ c.look(t); c.look(t += 70000); assert.equal(c.lookCount(t), 1);
 c.look(t += 1000); c.look(t += 1000); c.tick(t += 2000, false); assert.equal(c.state, 'awake');
 c.tick(t += 46000, false); assert.equal(c.state, 'sleep');
 // Every frame has at most 6 rows and rows of at most 28 characters (fits the 300 px panel).
-for (const st of ['sleep', 'waking', 'awake', 'purr', 'leaving'] as const) {
-  const k = new DeskCat(); k.state = st;
+for (const sp of ['cat', 'dog'] as const) for (const st of ['sleep', 'waking', 'awake', 'purr', 'leaving'] as const) {
+  const k = new DeskCat(0, undefined, sp); k.state = st;
   for (let i = 0; i < 12; i++) {
     const rows = k.frame(i * 300, true).split('\n');
-    assert.ok(rows.length <= 6, st + ' rows');
+    assert.ok(rows.length <= (sp === 'dog' ? 8 : 6), sp + ' ' + st + ' rows');
     for (const r of rows) assert.ok(r.length <= 28, `${st}: row too long: "${r}"`);
   }
 }
@@ -58,4 +58,11 @@ assert.match(g.frame(n += 10, true), /O\.O/, 'look starts: it looks at you');
 assert.ok(!/O\.O/.test(g.frame(n += 2500, true)), 'then it looks around');
 assert.match(g.frame(n, true), /<\.<|>\.>|-\.-|'\.'/, 'eyes look away');
 const sl = new DeskCat(); sl.frame(0, true); assert.match(sl.frame(2700, true), /-\.o/, 'asleep: one eye open');
+// The dog: same states, its own art and words.
+const d = new DeskCat(0, undefined, 'dog'); let m = 900000;
+assert.match(d.frame(m, false), /\(__\/____\\__\)/, 'a sleeping dog lies down');
+d.look(m); d.look(m += 1000); d.look(m += 1000); d.tick(m += 2000, false); assert.equal(d.state, 'awake');
+assert.match(d.frame(m += 10, true), /O {2}O/, 'the dog looks at you');
+assert.equal(d.nod(m), true); assert.match(d.frame(m, true), /wag/); assert.match(d.frame(m, true), /\^ {2}\^/);
+d.tick(m += 6000, true); d.shake(m); assert.match(d.frame(m += 500, true), /The dog walks off/);
 console.log('cat tests: ok');

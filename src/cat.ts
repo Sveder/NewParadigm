@@ -63,6 +63,37 @@ const WALK = [
   ['   /\\_/\\', '  ( o.o)_______', '   (  _______  )~', '    //       //', ''],
 ];
 
+
+// ---------- the dog (7 art rows; floppy ears, front view; Michael 27/11: "a better cat or dog") ----------
+export type Species = 'cat' | 'dog';
+const D_TOP = '    __      __', D_EARS = '   /  \\.--./  \\', D_LEGS = '    (_)_||_(_)';
+const dogFace = (eyes: string, snout = '      \\(__)/', top = D_TOP, legs = D_LEGS) =>
+  [top, D_EARS, '   \\_/ ' + eyes + ' \\_/', '     \\  __  /', snout, '     /  ||  \\', legs];
+const dogBed = (eyes: string, z: string) => [z].concat(dogFace(eyes).slice(0, 5), ['   (__/____\\__)']);
+type ArtSet = { sleep: string[][]; peek: string[]; waking: string[][]; awake: string[][]; away: string[][];
+  atYou: string[][]; purr: string[][]; walk: string[][]; walkStep: number };
+const DOG: ArtSet = {
+  sleep: [dogBed('-  -', '            z'), dogBed('-  -', '           z Z'), dogBed('-  -', '          Z  z')],
+  peek: dogBed('-  o', '             z'),
+  waking: [dogBed('-  o', '              ?'), dogFace('o  o', '      \\(__)/', '    __  !   __')],
+  awake: [dogFace('o  o'), dogFace('o  o'), dogFace('-  -'), dogFace('o  o')],
+  away: [dogFace('<  <'), dogFace('<  <'), dogFace('-  -'), dogFace('>  >'), dogFace('>  >'), dogFace("'  '")],
+  atYou: [dogFace('O  O', '      \\(__)/', '    __  !   __'), dogFace('O  O')],
+  purr: [dogFace('^  ^', '      \\(UU)/', '    __ <3   __', D_LEGS + '~'),
+         dogFace('^  ^', '      \\(UU)/', '    __   <3 __', D_LEGS + ' ~'),
+         dogFace('^  ^', '      \\(UU)/', ' <3 __      __', D_LEGS + '~')],
+  // Walking away: side view, the lines move right a little each frame.
+  walk: [['', '  / \\__', '(    @\\___', ' /         O', '/   (_____/', '/_____/   U', ''],
+         ['', '  / \\__', '(    @\\___', ' /         O', '/   (_____/', '/_____/  U', '']],
+  walkStep: 3,
+};
+const CAT: ArtSet = { sleep: SLEEP, peek: PEEK, waking: WAKING, awake: AWAKE, away: AWAY, atYou: AT_YOU, purr: PURR, walk: WALK, walkStep: 2 };
+const ARTS: Record<Species, ArtSet> = { cat: CAT, dog: DOG };
+const NAMES: Record<Species, { pet: string; purr: string }> = {
+  cat: { pet: 'cat', purr: 'purr... purr...' },
+  dog: { pet: 'dog', purr: 'wag wag wag...' },
+};
+
 export type CatHint = { text: string };
 
 const NOTICE_MS = 1300;   // when your gaze arrives, the cat looks at you this long
@@ -100,7 +131,8 @@ export class DeskCat {
   private lookSince = -1;     // when your current look at the cat began (-1 = not looking)
   yaw: number;
   pitch: number;
-  constructor(yaw = 0, pitch = CAT_PITCH) { this.yaw = yaw; this.pitch = pitch; }
+  species: Species;
+  constructor(yaw = 0, pitch = CAT_PITCH, species: Species = 'cat') { this.yaw = yaw; this.pitch = pitch; this.species = species; }
 
   private go(s: CatState, now: number) { this.state = s; this.since = now; }
 
@@ -162,16 +194,17 @@ export class DeskCat {
     const t = now - this.since, i = Math.floor(now / FRAME_MS);
     let art: string[];
     let hint = '';
+    const A = ARTS[this.species], N = NAMES[this.species];
     switch (this.state) {
-      case 'sleep': art = watch ? PEEK : SLEEP[i % SLEEP.length]; hint = `Look ${LOOKS_TO_WAKE}x to wake (${this.lookCount(now)}/${LOOKS_TO_WAKE})`; break;
-      case 'waking': art = WAKING[t < WAKING_MS / 2 ? 0 : 1]; break;
-      case 'awake': art = watch ? AT_YOU[i % AT_YOU.length] : looking ? AWAY[i % AWAY.length] : AWAKE[i % AWAKE.length]; hint = 'Nod = pet, shake = shoo'; break;
-      case 'purr': art = PURR[i % PURR.length]; hint = 'purr... purr...'; break;
+      case 'sleep': art = watch ? A.peek : A.sleep[i % A.sleep.length]; hint = `Look ${LOOKS_TO_WAKE}x to wake (${this.lookCount(now)}/${LOOKS_TO_WAKE})`; break;
+      case 'waking': art = A.waking[t < WAKING_MS / 2 ? 0 : 1]; break;
+      case 'awake': art = watch ? A.atYou[i % A.atYou.length] : looking ? A.away[i % A.away.length] : A.awake[i % A.awake.length]; hint = 'Nod = pet, shake = shoo'; break;
+      case 'purr': art = A.purr[i % A.purr.length]; hint = N.purr; break;
       case 'leaving': {
         const step = Math.min(5, Math.floor(t / (LEAVING_MS / 6)));
-        const pad = ' '.repeat(step * 2);
-        art = WALK[step % 2].map((l) => (l ? pad + l : l));
-        hint = 'The cat walks off.';
+        const pad = ' '.repeat(step * A.walkStep);
+        art = A.walk[step % 2].map((l) => (l ? pad + l : l));
+        hint = `The ${N.pet} walks off.`;
         break;
       }
     }
