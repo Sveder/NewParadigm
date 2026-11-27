@@ -53,7 +53,7 @@ export const MOCK: Record<string, { name: string; msgs: M[]; extra: M[] }> = {
   work: { name: 'Work', msgs: [
     ['Sofia', 'Standup moved to 10:15.'],
     ['Marco', 'PR #42 needs a review.'],
-    ['Sofia', 'Demo build is green.'],
+    ['Sofia', 'The build is green.'],
   ], extra: [['Marco', 'Deploy at 15:00, ok?'], ['Sofia', 'Client call in 10 min.'], ['Marco', '@alex can you check the logs?']] },
   sam: { name: 'Sam', msgs: [
     ['Sam', 'Coffee later?'],

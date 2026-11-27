@@ -418,8 +418,9 @@ async function main() {
   const CAT_W = 300;
   const catH = () => (cat.species === 'dog' ? 248 : 204);   // the dog has 7 art rows + 1 hint row
   const withCat = () => (catOn && anchors.length ? anchors.concat(catAnchor()) : anchors.slice());
-  // Quotes and calendar change slowly: refresh them once a minute.
-  setInterval(() => { for (const a of anchors) if (!isChat(a)) loadPanel(a); }, 60000);
+  // Quotes and calendar change slowly: refresh them once a minute (sample prices: every 3 s).
+  let panelTick = 0;
+  setInterval(() => { if (chats.kind === 'demo' || ++panelTick % 20 === 0) for (const a of anchors) if (!isChat(a)) loadPanel(a); }, 3000);
 
   // ---------- priority filter ----------
   // A message from a chat with no anchor still alerts when: it mentions me (Telegram's own
@@ -445,7 +446,9 @@ async function main() {
     const ps = otherPanels().find((p) => p.id === a.chatId);
     if (ps) {
       const r = await ps.lines();
-      panelText.set(a.chatId, `${a.name}${r.note ? ' (' + r.note + ')' : ''}\n` + r.lines.map((l) => cut(l, 30)).join('\n'));
+      // With the sample chats, all data is sample data: no "(sample ...)" note in the title.
+      const note = r.note && !(chats.kind === 'demo' && r.note.startsWith('sample')) ? r.note : '';
+      panelText.set(a.chatId, `${a.name}${note ? ' (' + note + ')' : ''}\n` + r.lines.map((l) => cut(l, 30)).join('\n'));
       return;
     }
     const msgs = await chats.lastMessages(a.chatId, 3);
@@ -622,7 +625,7 @@ async function main() {
   const cfg = tgConfig();
   let tg: TelegramLogin | null = null;
   let loginAbort: AbortController | null = null;
-  let loginMsg = cfg ? '' : 'No Telegram api_id in this build. Demo mode only.';
+  let loginMsg = cfg ? '' : 'No Telegram api_id in this build. Sample chats only.';
   let qrUrl = '';
   let waitPw: ((pw: string) => void) | null = null;
   let qrStyle = (await getItem('newparadigm.qrstyle')) || 'light';   // 'light' = light modules on dark
@@ -632,13 +635,13 @@ async function main() {
   let demoQr = false;
   const DEMO_QR_URL = 'tg://login?token=DEMO-PREVIEW-NOT-A-REAL-TOKEN';
   const showDemoQr = () => { demoQr = true; loginMsg = 'Login QR preview: a sample code, not a real login. Double tap on the glasses = back.'; qrUrl = DEMO_QR_URL; toLogin(); };
-  const endDemoQr = () => { demoQr = false; qrUrl = ''; loginMsg = cfg ? '' : 'No Telegram api_id in this build. Demo mode only.'; renderLogin(); return anchors.length ? toGlance() : toViewfinder(); };
+  const endDemoQr = () => { demoQr = false; qrUrl = ''; loginMsg = cfg ? '' : 'No Telegram api_id in this build. Sample chats only.'; renderLogin(); return anchors.length ? toGlance() : toViewfinder(); };
   const QR_MAX_MS = 4 * 60000;   // stop asking Telegram for new tokens after 4 minutes
   const errText = (e: unknown) => String((e as { errorMessage?: string })?.errorMessage ?? (e as Error)?.message ?? e).slice(0, 80);
 
   const toLogin = (note = '') => {
     mode = 'login';
-    const right = note || (demoQr ? 'Telegram login\n(sample code)' : 'Telegram login') + '\n\nPhone: Telegram >\nSettings > Devices >\nLink Desktop Device.\nPoint it at this lens.\n\n' + (demoQr ? 'Double tap = back' : 'Double tap = demo');
+    const right = note || (demoQr ? 'Telegram login\n(sample code)' : 'Telegram login') + '\n\nPhone: Telegram >\nSettings > Devices >\nLink Desktop Device.\nPoint it at this lens.\n\n' + (demoQr ? 'Double tap = back' : 'Double tap = sample chats');
     const p = disp.show('login', {
       containerTotalNum: 3,
       imageObject: [0, 1].map((i) => new ImageContainerProperty({
@@ -661,7 +664,7 @@ async function main() {
     waitPw = res;
     loginMsg = 'Two-step password needed' + (hint ? ` (hint: ${hint})` : '') + '. Type it on this page.';
     renderLogin();
-    if (mode === 'login') toLogin('Telegram login\n\nPassword needed.\nType it on the\nphone page.\n\nDouble tap = demo');
+    if (mode === 'login') toLogin('Telegram login\n\nPassword needed.\nType it on the\nphone page.\n\nDouble tap = sample chats');
   });
   async function loggedIn() {
     qrUrl = ''; loginMsg = 'Logged in.'; waitPw = waitCode = null;
@@ -688,11 +691,11 @@ async function main() {
       qrUrl = '';
       if (ab.signal.aborted && mode === 'login') {
         loginMsg = 'QR stopped. Press "QR on glasses" for a new code.';
-        toLogin('Telegram login\n\nThe QR code expired.\nTap = new code\nDouble tap = demo');
+        toLogin('Telegram login\n\nThe QR code expired.\nTap = new code\nDouble tap = sample chats');
       } else if (!ab.signal.aborted) {
         loginMsg = 'Login error: ' + errText(e);
         log(loginMsg);
-        if (mode === 'login') toLogin('Telegram login\n\nError:\n' + cut(errText(e), 60) + '\n\nTap = try again\nDouble tap = demo');
+        if (mode === 'login') toLogin('Telegram login\n\nError:\n' + cut(errText(e), 60) + '\n\nTap = try again\nDouble tap = sample chats');
       }
       renderLogin();
     } finally { clearTimeout(stop); }
@@ -715,7 +718,7 @@ async function main() {
   }
   async function useDemo() {
     loginAbort?.abort();
-    qrUrl = ''; loginMsg = 'Demo mode: fixed chats, no Telegram.';
+    qrUrl = ''; loginMsg = 'Sample chats, no Telegram.';
     await setItem('newparadigm.source', 'demo');
     await useSource(new MockChatSource({ liveEveryMs: 40000 }));
     if (anchors.length) toGlance(); else toViewfinder();
@@ -734,7 +737,7 @@ async function main() {
   function renderLogin() {
     const on = chats.kind === 'telegram';
     loginEl.innerHTML = `<h2>Telegram</h2>` +
-      `<p>Source: <b>${on ? 'Telegram (logged in)' : 'Demo mode'}</b></p>` +
+      `<p>Source: <b>${on ? 'Telegram (logged in)' : 'Sample chats'}</b></p>` +
       (loginMsg ? `<p class="keys" id="loginmsg"></p>` : '') +
       (qrUrl ? '<div id="qrbox"></div><p class="keys">Second device: Telegram > Settings > Devices > Link Desktop Device, then scan.</p>' : '') +
       (waitPw ? '<div class="row"><input id="pw" type="password" placeholder="Two-step password" autocomplete="off"><button id="pwgo" class="primary">Send password</button></div>' : '') +
@@ -743,8 +746,8 @@ async function main() {
       (cfg && !on ? `<label class="field">QR style on the glasses <select id="qrstyle"><option value="light">light on dark (default)</option><option value="dark">dark on light (if the iPhone cannot read it)</option></select></label>` : '') +
       '<div class="btns">' +
       (on ? '<button id="logout">Log out</button>' : '') +
-      (!on ? '<button id="qrdemo">Preview login QR (demo)</button>' : '') +
-      (chats.kind !== 'demo' || cfg ? '<button id="demo">Demo mode</button>' : '') + '</div>';
+      (!on ? '<button id="qrdemo">Preview login QR</button>' : '') +
+      (chats.kind !== 'demo' || cfg ? '<button id="demo">Sample chats</button>' : '') + '</div>';
     if (loginMsg) loginEl.querySelector('#loginmsg')!.textContent = loginMsg;
     if (qrUrl) {
       const { canvas } = qrCanvas(qrUrl, 220, { light: '#fff', dark: '#000', quiet: 3 });
@@ -970,8 +973,8 @@ async function main() {
         `<li><span class="grow"><b>${esc(n)}</b> (${l.map((a) => esc(a.name)).join(', ') || 'empty'})</span><button data-load="${esc(n)}">Load</button><button data-del="${esc(n)}">Delete</button></li>`).join('') + '</ul>'
         : '<p class="keys">No saved layouts. On the glasses: swipe in the chat view = layout menu.</p>') +
       '<div class="row"><input id="lname" placeholder="Name: Bus, Desk, TV" maxlength="24"><button id="lsave" class="primary">Save current</button></div>' +
-      `<h2>Panels</h2><label class="field">Stocks (up to 4 symbols)${DEMO ? ', demo prices in this build' : ''} <input id="syms" value="${esc(stockSyms.join(','))}"></label>` +
-      (DEMO ? '' : `<label class="check"><input type="checkbox" id="stocklive"${stockLive ? ' checked' : ''}> Live prices in demo mode</label>`) +
+      `<h2>Panels</h2><label class="field">Stocks (up to 4 symbols)${DEMO ? ', sample prices in this build' : ''} <input id="syms" value="${esc(stockSyms.join(','))}"></label>` +
+      (DEMO ? '' : `<label class="check"><input type="checkbox" id="stocklive"${stockLive ? ' checked' : ''}> Live prices with the sample chats</label>`) +
       (DEMO ? '' : `<label class="field">Calendar ICS URL (secret address; read on this phone) <input id="ics" type="url" value="${esc(icsUrl)}" placeholder="https://calendar.google.com/.../basic.ics"></label>`) +
       '<div class="btns"><button id="psave" class="primary">Save panels</button></div>' +
       `<h2>Priority</h2><p class="keys">Alert me for a chat with no anchor when:</p>` +
@@ -981,7 +984,7 @@ async function main() {
       `<h2>Settings</h2><label class="check"><input type="checkbox" id="shiver"${shiverOn ? ' checked' : ''}> Arrow shivers on a new message</label>` +
       `<label class="check"><input type="checkbox" id="catOn"${catOn ? ' checked' : ''}> Desk pet (near the floor; look 3 times to wake it)</label>` +
       `<label class="field">Desk pet</label><div class="row"><select id="petKind"><option value="dog"${cat.species === 'dog' ? ' selected' : ''}>Dog</option><option value="cat"${cat.species === 'cat' ? ' selected' : ''}>Cat</option></select></div>` +
-      (chats instanceof MockChatSource ? '<h2>Demo events</h2><div class="btns"><button id="fakemsg">New message</button><button id="fakeprio">Sam writes (no anchor)</button><button id="fakemention">Work mentions @alex</button></div>' : '');
+      (chats instanceof MockChatSource ? '<h2>Test events</h2><div class="btns"><button id="fakemsg">New message</button><button id="fakeprio">Sam writes (no anchor)</button><button id="fakemention">Work mentions @alex</button></div>' : '');
     statusEl.querySelector('#fakeprio')?.addEventListener('click', () => (chats as MockChatSource).incoming('sam', 'Sam', 'I am outside, at the door.'));
     statusEl.querySelector('#fakemention')?.addEventListener('click', () => (chats as MockChatSource).incoming('work', 'Marco', '@alex can you check the logs?'));
     (statusEl.querySelector('#catOn') as HTMLInputElement).onchange = (e) => {

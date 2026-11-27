@@ -24,8 +24,12 @@ export class QuotesPanel implements PanelSource {
         if (j.quotes?.length) return { lines: j.quotes.map((q) => `${q.s.padEnd(6)} ${q.price.toFixed(2).padStart(8)} ${pct(q.chg)}`) };
       } catch { /* fall back */ }
     }
-    // Mock: stable fake prices, so the demo shows the panel layout.
-    return { lines: syms.map((s, i) => `${s.padEnd(6)} ${(100 + i * 37.5).toFixed(2).padStart(8)} ${pct(((i * 7) % 5) - 2)}`), note: 'demo prices' };
+    // Mock prices: a small step every 6 s, so the panel shows a change while you watch it.
+    const tick = Math.floor(Date.now() / 6000);
+    return { lines: syms.map((s, i) => {
+      const chg = Math.round((Math.sin(tick * 1.7 + i * 2.1) * 2.4) * 10) / 10, base = 100 + i * 37.5;
+      return `${s.padEnd(6)} ${(base * (1 + chg / 100)).toFixed(2).padStart(8)} ${pct(chg)}`;
+    }), note: 'sample prices' };
   }
 }
 
@@ -89,7 +93,7 @@ export class CalendarPanel implements PanelSource {
         return { lines: ev.length ? ev.map((e) => fmt(e)) : ['No events soon.'] };
       } catch (e) { return { lines: mockCal(), note: 'calendar error: ' + String((e as Error).message).slice(0, 40) }; }
     }
-    return { lines: mockCal(), note: 'demo calendar' };
+    return { lines: mockCal(), note: 'sample calendar' };
   }
 }
 
