@@ -206,11 +206,11 @@ function buildRoom(scene: THREE.Scene) {
     s.position.set(-3.4 + Math.sin(i) * 0.15, 0.6 + i * 0.12, 0.6 + Math.cos(i * 2) * 0.12); s.scale.set(1, 0.7, 1); room.add(s);
   }
 
-  // Up: ceiling light and a wall clock above the screens.
+  // Up: ceiling light; a wall clock above the screens, to the left (the space above the screens stays free for a panel).
   const panel = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.04, 0.6), new THREE.MeshBasicMaterial({ color: '#fffbe8' }));
   panel.position.set(0, 2.97, -1.0); room.add(panel);
   const clock = new THREE.Mesh(new THREE.CircleGeometry(0.25, 40), new THREE.MeshBasicMaterial({ map: clockFace() }));
-  clock.position.set(0, 2.25, -3.98); room.add(clock);
+  clock.position.set(-1.5, 2.25, -3.98); room.add(clock);
 
   // Behind: door and whiteboard.
   box(0.95, 2.1, 0.05, std('#6b4a33'), -2.2, 1.05, 2.97, room);
