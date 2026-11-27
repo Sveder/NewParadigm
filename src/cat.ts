@@ -1,5 +1,6 @@
 // Desk cat: a small 2D ASCII cat pinned near the floor. It sleeps until you look at it 3 times,
-// then it looks at you. Nod = pet (it purrs). Shake = it walks off and sleeps in a new spot.
+// then it looks at you. While you look at it, it looks around the room and turns to you
+// once in a while (an asleep cat peeks at you with one eye). Nod = pet (it purrs). Shake = it walks off and sleeps in a new spot.
 // Pure state machine: no DOM, no bridge. main.ts calls look() / nod() / shake() / tick() and
 // draws frame(). The time is passed in, so tests can drive it.
 //
@@ -35,6 +36,22 @@ const AWAKE = [
   ['   /\\_/\\', '= ( -.- ) =', '    > ^ <', '   /|   |\\', '  (_|   |_)~'],   // blink
   ['   /\\_/\\', '= ( o.o ) =', '    > ^ <', '   /|   |\\', '  (_|   |_)  ~'],
 ];
+// Awake and not looking at you: the cat looks around the room (left, right, up).
+const AWAY = [
+  ['   /\\_/\\', '= ( <.< ) =', '    > ^ <', '   /|   |\\', '  (_|   |_)~'],
+  ['   /\\_/\\', '= ( <.< ) =', '    > ^ <', '   /|   |\\', '  (_|   |_) ~'],
+  ['   /\\_/\\', '= ( -.- ) =', '    > ^ <', '   /|   |\\', '  (_|   |_)~'],   // blink
+  ['   /\\_/\\', '= ( >.> ) =', '    > ^ <', '   /|   |\\', '  (_|   |_)  ~'],
+  ['   /\\_/\\', '= ( >.> ) =', '    > ^ <', '   /|   |\\', '  (_|   |_) ~'],
+  ['   /\\_/\\', "= ( '.' ) =", '    > ^ <', '   /|   |\\', '  (_|   |_)~'],   // looks up
+];
+// The cat turns to you: wide eyes, ears up.
+const AT_YOU = [
+  ['   /\\_/\\   !', '= ( O.O ) =', '    > ^ <', '   /|   |\\', '  (_|   |_)~'],
+  ['   /\\_/\\', '= ( O.O ) =', '    > ^ <', '   /|   |\\', '  (_|   |_)~'],
+];
+// Asleep, but it opens one eye to check on you.
+const PEEK = ['          z', '   /\\_/\\', '  ( -.o )___', '  (  u  )    \\', ' (__)(__)____)~'];
 const PURR = [
   ['   /\\_/\\   <3', '= ( ^.^ ) =', '    > w <', '   /|   |\\', '  (_|   |_)~'],
   ['   /\\_/\\     <3', '= ( ^.^ ) =  <3', '    > w <', '   /|   |\\', '  (_|   |_) ~'],
@@ -48,11 +65,39 @@ const WALK = [
 
 export type CatHint = { text: string };
 
+const NOTICE_MS = 1300;   // when your gaze arrives, the cat looks at you this long
+const GAZE_MS = 1500;     // a later look at you lasts this long
+const PEEK_MS = 900;      // a sleeping cat keeps one eye open this long
+
+/** Small stable hash, so the gaps between glances vary but stay the same for a given time. */
+function jitter(n: number): number { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); }
+
+/** Is the cat looking at you now? Once at the start of your look, then every 4-7 s for 1.5 s. */
+export function gazeAtYou(sinceLook: number): boolean {
+  if (sinceLook < NOTICE_MS) return true;
+  let t = NOTICE_MS, k = 0;
+  while (t <= sinceLook) {
+    const gap = 4000 + jitter(k++) * 3000;
+    if (sinceLook < t + gap) return false;
+    t += gap;
+    if (sinceLook < t + GAZE_MS) return true;
+    t += GAZE_MS;
+  }
+  return false;
+}
+
+/** A sleeping cat that you look at peeks at you about every 5 s. */
+export function peekAtYou(sinceLook: number): boolean {
+  if (sinceLook < 2500) return false;
+  return (sinceLook - 2500) % 5000 < PEEK_MS;
+}
+
 export class DeskCat {
   state: CatState = 'sleep';
   private since = 0;           // when the state began
   private looks: number[] = [];
   private lastLook = 0;
+  private lookSince = -1;     // when your current look at the cat began (-1 = not looking)
   yaw: number;
   pitch: number;
   constructor(yaw = 0, pitch = CAT_PITCH) { this.yaw = yaw; this.pitch = pitch; }
@@ -86,6 +131,7 @@ export class DeskCat {
 
   /** Advance timed changes. Returns 'moved' when the cat finished leaving (the caller picks a new spot). */
   tick(now: number, looking: boolean): 'moved' | '' {
+    this.trackLook(now, looking);
     if (looking) this.lastLook = now;
     const t = now - this.since;
     if (this.state === 'waking' && t >= WAKING_MS) this.go('awake', now);
@@ -95,15 +141,31 @@ export class DeskCat {
     return '';
   }
 
+  private trackLook(now: number, looking: boolean) {
+    if (!looking) this.lookSince = -1;
+    else if (this.lookSince < 0) this.lookSince = now;
+  }
+
+  /** True when the frame shows the cat looking at you (for tests and logs). */
+  watching(now: number, looking: boolean): boolean {
+    this.trackLook(now, looking);
+    if (!looking) return false;
+    const since = now - this.lookSince;
+    if (this.state === 'awake') return gazeAtYou(since);
+    if (this.state === 'sleep') return peekAtYou(since);
+    return false;
+  }
+
   /** The panel text: 5 art rows, plus one hint row when looking. */
   frame(now: number, looking: boolean): string {
+    const watch = this.watching(now, looking);
     const t = now - this.since, i = Math.floor(now / FRAME_MS);
     let art: string[];
     let hint = '';
     switch (this.state) {
-      case 'sleep': art = SLEEP[i % SLEEP.length]; hint = `Look ${LOOKS_TO_WAKE}x to wake (${this.lookCount(now)}/${LOOKS_TO_WAKE})`; break;
+      case 'sleep': art = watch ? PEEK : SLEEP[i % SLEEP.length]; hint = `Look ${LOOKS_TO_WAKE}x to wake (${this.lookCount(now)}/${LOOKS_TO_WAKE})`; break;
       case 'waking': art = WAKING[t < WAKING_MS / 2 ? 0 : 1]; break;
-      case 'awake': art = AWAKE[i % AWAKE.length]; hint = 'Nod = pet, shake = shoo'; break;
+      case 'awake': art = watch ? AT_YOU[i % AT_YOU.length] : looking ? AWAY[i % AWAY.length] : AWAKE[i % AWAKE.length]; hint = 'Nod = pet, shake = shoo'; break;
       case 'purr': art = PURR[i % PURR.length]; hint = 'purr... purr...'; break;
       case 'leaving': {
         const step = Math.min(5, Math.floor(t / (LEAVING_MS / 6)));

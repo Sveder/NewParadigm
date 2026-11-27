@@ -1,6 +1,6 @@
 // Unit test for the desk cat state machine. Run: node tools/test-cat.ts  (Node 24 strips the types)
 import assert from 'node:assert/strict';
-import { DeskCat, newCatYaw, LEAVING_MS } from '../src/cat.ts';
+import { DeskCat, newCatYaw, LEAVING_MS, gazeAtYou, peekAtYou } from '../src/cat.ts';
 
 const c = new DeskCat(10);
 let t = 1000;
@@ -41,4 +41,21 @@ for (let i = 0; i < 200; i++) {
   const d = Math.abs(((y + 540) % 360) - 180);
   assert.ok([-30, 30, 90].every((o) => Math.abs((((y - o) + 540) % 360) - 180) >= 25) || d === 180, 'too close: ' + y);
 }
+// Gaze: the cat looks at you when your look starts, then looks away, then glances back
+// once in a while (every 4-7 s, 1.5 s each).
+assert.equal(gazeAtYou(0), true, 'notices you at once');
+assert.equal(gazeAtYou(2000), false, 'then looks around');
+let on = 0, flips = 0, prev = true;
+for (let ms = 0; ms < 30000; ms += 100) { const g = gazeAtYou(ms); if (g) on++; if (g !== prev) flips++; prev = g; }
+assert.ok(flips >= 6 && flips <= 14, 'glances back a few times in 30 s: ' + flips);
+assert.ok(on > 30 && on < 150, 'looks at you only part of the time: ' + on);
+assert.equal(peekAtYou(1000), false); assert.equal(peekAtYou(2700), true, 'a sleeping cat peeks');
+// Frames follow the gaze.
+const g = new DeskCat(); let n = 500000;
+g.look(n); g.look(n += 1000); g.look(n += 1000); g.tick(n += 2000, false); assert.equal(g.state, 'awake');
+assert.match(g.frame(n, false), /o\.o|-\.-/, 'not looked at: normal eyes');
+assert.match(g.frame(n += 10, true), /O\.O/, 'look starts: it looks at you');
+assert.ok(!/O\.O/.test(g.frame(n += 2500, true)), 'then it looks around');
+assert.match(g.frame(n, true), /<\.<|>\.>|-\.-|'\.'/, 'eyes look away');
+const sl = new DeskCat(); sl.frame(0, true); assert.match(sl.frame(2700, true), /-\.o/, 'asleep: one eye open');
 console.log('cat tests: ok');
