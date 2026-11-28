@@ -1,23 +1,23 @@
 {
- "OpenClaw|New parcel at the post office.": [
+ "Team|Can you review my change at 17:00?": [
   "Yes, 17:00 works for me.",
-  "Not today, can we do tomorrow?",
-  "Thanks, I'll pick it up later."
+  "Can we do it tomorrow?",
+  "Sure, send me the link."
  ],
- "OpenClaw|": [
+ "Team|": [
   "Yes, 17:00 works for me.",
-  "Not today, can we do tomorrow?",
-  "Thanks, I'll pick it up later."
+  "Can we do it tomorrow?",
+  "Sure, send me the link."
  ],
- "OpenClaw|Withings: 1 new weight reading.": [
-  "Yes, 17:00 works for me.",
-  "Can we move the boiler call?",
-  "Thanks, I will pick it up."
+ "Team|The test server is back up.": [
+  "Great, thanks Tom.",
+  "I will run the tests now.",
+  "Thanks for the update."
  ],
- "OpenClaw|Trello: 2 cards due today.": [
-  "Yes, 17:00 works for me.",
-  "Can we move the boiler talk later?",
-  "Thanks, I'll check the parcel."
+ "Team|Two tasks are due today.": [
+  "I will take one of them.",
+  "Can we move one to Monday?",
+  "Thanks, I will check them."
  ],
  "News group|The 8:10 train is late 20 min.": [
   "Thanks, I'll leave a bit later.",

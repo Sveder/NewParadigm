@@ -35,11 +35,11 @@ export interface ChatSource {
 
 type M = [string, string];
 export const MOCK: Record<string, { name: string; msgs: M[]; extra: M[] }> = {
-  openclaw: { name: 'OpenClaw', msgs: [
-    ['Kurt', 'Backup to B2 done, 581 MB.'],
-    ['Kurt', 'Boiler question at 17:00?'],
-    ['Kurt', 'New parcel at the post office.'],
-  ], extra: [['Kurt', 'Withings: 1 new weight reading.'], ['Kurt', 'Trello: 2 cards due today.']] },
+  team: { name: 'Team', msgs: [
+    ['Priya', 'The build passed, ready to ship.'],
+    ['Tom', 'Stand-up moves to 10:30.'],
+    ['Priya', 'Can you review my change at 17:00?'],
+  ], extra: [['Tom', 'The test server is back up.'], ['Priya', 'Two tasks are due today.']] },
   news: { name: 'News group', msgs: [
     ['Emma', 'Rain from 14:00 in the city.'],
     ['Lucas', 'G2 SDK 0.0.17 is out.'],
