@@ -63,10 +63,10 @@ green display and adds click look. Nothing in `node_modules` is changed: a launc
 simulator with a webview debug port and runs the script through that port. The launcher runs the
 script again when the glasses panel reloads.
 
-### Windows (Michael's desktop)
+### Windows
 
-Needs Node.js 22 or newer (Node 24 is on the desktop). The dev server must run on the home server.
-You do not need the repo. In PowerShell or cmd:
+Needs Node.js 22 or newer. The dev server (`npm run dev`) runs on this machine or on another one.
+You do not need the repo. In PowerShell or cmd (replace `localhost` with the dev server host):
 
 ```
 curl.exe -o sim-win.mjs http://localhost:5174/dev-tools/sim-win.mjs
@@ -80,7 +80,7 @@ The script starts `npx @evenrealities/evenhub-simulator@0.9.5 http://localhost:5
 console shows `[room] 3D room + click look on`. If it says `no debug port`, the simulator still
 works, without the room.
 
-### Linux (the home server)
+### Linux
 
 ```
 npm run sim          # = tools/sim.sh: Xvfb when there is no DISPLAY, automation API on 9898
