@@ -403,7 +403,7 @@ async function main() {
   let stockLive = !DEMO && (await getItem('newparadigm.stocklive')) === '1';
   const quotesP = new QuotesPanel(stockSyms), calP = new CalendarPanel(icsUrl);
   const otherPanels = (): PanelSource[] => {
-    quotesP.symbols = stockSyms; quotesP.demo = chats.kind === 'demo' && !stockLive;
+    quotesP.symbols = stockSyms; quotesP.demo = chats.kind === 'demo' && !stockLive; quotesP.motion = chats.kind === 'demo' && stockLive;
     if (calP.url !== icsUrl) calP.setUrl(icsUrl);
     return [quotesP, calP];
   };
@@ -630,18 +630,19 @@ async function main() {
   let waitPw: ((pw: string) => void) | null = null;
   let qrStyle = (await getItem('newparadigm.qrstyle')) || 'light';   // 'light' = light modules on dark
   let waitCode: ((code: string) => void) | null = null;
-  // Demo preview of the login QR on the glasses: a sample code, no call to Telegram.
+  // Preview of the login QR on the glasses: a dummy code, no call to Telegram.
   // It works in a build with no api_id, so the simulators and the demo video can show the screen.
   let demoQr = false;
-  const DEMO_QR_URL = 'tg://login?token=DEMO-PREVIEW-NOT-A-REAL-TOKEN';
-  const showDemoQr = () => { demoQr = true; loginMsg = 'Login QR preview: a sample code, not a real login. Double tap on the glasses = back.'; qrUrl = DEMO_QR_URL; toLogin(); };
+  // A dummy payload: random letters on example.org. It is not a Telegram token and logs nothing in.
+  const demoQrUrl = () => 'https://example.org/' + Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+  const showDemoQr = () => { demoQr = true; loginMsg = 'Login QR preview: a dummy code, not a real login. Double tap on the glasses = back.'; qrUrl = demoQrUrl(); toLogin(); };
   const endDemoQr = () => { demoQr = false; qrUrl = ''; loginMsg = cfg ? '' : 'No Telegram api_id in this build. Sample chats only.'; renderLogin(); return anchors.length ? toGlance() : toViewfinder(); };
   const QR_MAX_MS = 4 * 60000;   // stop asking Telegram for new tokens after 4 minutes
   const errText = (e: unknown) => String((e as { errorMessage?: string })?.errorMessage ?? (e as Error)?.message ?? e).slice(0, 80);
 
   const toLogin = (note = '') => {
     mode = 'login';
-    const right = note || (demoQr ? 'Telegram login\n(sample code)' : 'Telegram login') + '\n\nPhone: Telegram >\nSettings > Devices >\nLink Desktop Device.\nPoint it at this lens.\n\n' + (demoQr ? 'Double tap = back' : 'Double tap = sample chats');
+    const right = note || 'Telegram login' + '\n\nPhone: Telegram >\nSettings > Devices >\nLink Desktop Device.\nPoint it at this lens.\n\n' + (demoQr ? 'Double tap = back' : 'Double tap = sample chats');
     const p = disp.show('login', {
       containerTotalNum: 3,
       imageObject: [0, 1].map((i) => new ImageContainerProperty({

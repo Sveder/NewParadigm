@@ -14,14 +14,17 @@ const pct = (x: number) => (x >= 0 ? '+' : '') + x.toFixed(1) + '%';
 export class QuotesPanel implements PanelSource {
   readonly id = 'panel:stocks';
   readonly name = 'Stocks';
-  constructor(public symbols: string[], public demo = false) {}
+  /** motion: live prices with the sample chats get a small step every 6 s (closed market = no change to see). */
+  constructor(public symbols: string[], public demo = false, public motion = false) {}
   async lines() {
     const syms = this.symbols.slice(0, 4);
     if (!this.demo) {
       try {
         const r = await fetch('/dev/api/quotes?s=' + encodeURIComponent(syms.join(',')), { signal: AbortSignal.timeout(8000) });
         const j = (await r.json()) as { quotes: { s: string; price: number; chg: number }[] };
-        if (j.quotes?.length) return { lines: j.quotes.map((q) => `${q.s.padEnd(6)} ${q.price.toFixed(2).padStart(8)} ${pct(q.chg)}`) };
+        const tick = Math.floor(Date.now() / 6000);
+        const step = (i: number) => (this.motion ? Math.round(Math.sin(tick * 1.7 + i * 2.1) * 3) / 10 : 0);   // -0.3 .. +0.3 %
+        if (j.quotes?.length) return { lines: j.quotes.map((q, i) => `${q.s.padEnd(6)} ${(q.price * (1 + step(i) / 100)).toFixed(2).padStart(8)} ${pct(q.chg + step(i))}`) };
       } catch { /* fall back */ }
     }
     // Mock prices: a small step every 6 s, so the panel shows a change while you watch it.

@@ -339,11 +339,11 @@ const panelOf = (s, re) => s.texts.find((t) => /^p\d$/.test(t.name) && re.test(t
   await step('QR login preview on the glasses (demo, no Telegram)', async () => {
     await sleep(1600);
     await phoneClick('#qrdemo', 300);
-    await waitText(/Telegram login\n\(sample code\)/, 3000);
+    await waitText(/Telegram login\n\n[\s\S]*Double tap = back/, 3000);
     await waitFor((s) => s.images.length === 2 && s.images.every((i) => i.loaded), 5000, 'two QR tiles');
     await shot('qr-login');
     await tap(400);                          // a tap does nothing in the preview
-    await waitText(/sample code/, 500);
+    await waitText(/Double tap = back/, 500);
     await dtap(800);
     await waitFor((s) => !/Telegram login/.test(s.all), 3000, 'preview to close');
     if (/Login error|telegram/i.test((await appLog()).split('\n').slice(0, 6).join('\n')) && !/source: demo/.test(await appLog())) throw new Error('unexpected Telegram call');

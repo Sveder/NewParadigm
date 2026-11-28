@@ -193,12 +193,12 @@ try {
   await step('QR login preview on the glasses (demo, no Telegram)', async () => {
     await head(0, 0, 1800);
     await appEval("document.getElementById('qrdemo').click(); return 1");
-    await waitText(/Telegram login\n\(sample code\)/, 4000);
+    await waitText(/Telegram login\n\n[\s\S]*Double tap = back/, 4000);
     await sleep(2500);   // the QR tiles are image containers; give them time to draw
     await shot('qr-login');
     screen('qr-login');
     await press('click', 600);   // a tap does nothing in the preview
-    await waitText(/sample code/, 500);
+    await waitText(/Double tap = back/, 500);
     await press('double_click', 1200);
     await waitFor((g) => !/Telegram login/.test(g.all), 4000, 'preview to close');
   });
