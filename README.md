@@ -1,11 +1,13 @@
 # NewParadigm
 
-An app for Even Realities G2 glasses. You pin chats to places around your desk.
-Look at a place to read its chat. Nod to reply.
+An app for Even Realities G2 glasses. You pin panels to places around you. The panels stay in place
+when you turn your head. Look at a place to read its panel.
+Example panels: your Telegram chats, stock quotes and your calendar. Nod to answer, with a reply from
+Claude or from your voice.
 
 - `src/main.ts` app logic. `src/slide.ts` moves the chat panels with the head, so they look fixed in the room.
 - `src/stable.ts` gives the pose the panels are drawn from: a nod or shake freezes it (the detector still reads the raw sensor), a focused chat ignores head motion under 7 degrees and lets go past 15 degrees, and a low-pass (120 ms) removes jitter. Values are tuned in the simulator, not on real glasses.
-- `src/chats.ts` chat data (mock now; a Telegram source can replace it).
+- `src/chats.ts` chat data: your real Telegram chats after login, or sample chats for a demo.
 - `src/fakeImu.ts` fake head sensor and nod/shake detector for simulators.
 
 ## Run
