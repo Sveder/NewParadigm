@@ -124,7 +124,11 @@ class Display {
 const txt = (id: number, name: string, x: number, y: number, w: number, h: number, content: string, extra: Partial<TextContainerProperty> = {}) =>
   new TextContainerProperty({ containerID: id, containerName: name, xPosition: x, yPosition: y, width: w, height: h, content, isEventCapture: 0, ...extra });
 const LIST_ROW_H = 40;   // one list row on the G2 display, measured in the simulator
-const list = (id: number, name: string, x: number, y: number, w: number, h: number, items: string[]) =>
+// The G2 firmware refuses a page with a list of more than 20 items. Every list is cut here as
+// a last guard (the last item, often Cancel, stays); callers cut their own items first.
+const LIST_MAX = 20;
+const fitList = (items: string[]) => items.length <= LIST_MAX ? items : items.slice(0, LIST_MAX - 1).concat(items[items.length - 1]);
+const list = (id: number, name: string, x: number, y: number, w: number, h: number, all: string[], items = fitList(all)) =>
   new ListContainerProperty({
     containerID: id, containerName: name, xPosition: x, yPosition: y, width: w,
     // A short list is drawn centred in its box: fit the box to the items, so they start under the title.
@@ -205,7 +209,6 @@ async function main() {
   };
 
   // Pick list: up to 17 chats, then the other panel types (stocks, calendar), then Cancel.
-  const LIST_MAX = 20;   // G2 firmware limit for list items
   let pickList: Chat[] = [];
   const toPick = () => {
     mode = 'pick';
@@ -267,7 +270,7 @@ async function main() {
   let replyItems: string[] = [];
   const replyPage = (a: Anchor) => {
     const s = sugg.get(a.chatId);
-    replyItems = (s?.replies ?? CANNED).map((r) => cut(r, 44));
+    replyItems = (s?.replies ?? CANNED).slice(0, LIST_MAX - 2).map((r) => cut(r, 44));   // + voice + Cancel
     const tag = !s || s.source === 'loading' ? ' (thinking...)' : s.source === 'canned' ? '' : ' (AI)';
     return disp.show('reply', {
       containerTotalNum: 2,
@@ -787,7 +790,7 @@ async function main() {
   let autoAt = '';   // the layout place we are at now ('' = none)
   const toLayouts = () => {
     mode = 'layouts';
-    layoutItems = Object.keys(layouts);
+    layoutItems = Object.keys(layouts).slice(0, LIST_MAX - 2);   // + Setup + Cancel
     return disp.show('layouts', {
       containerTotalNum: 2,
       textObject: [title(layoutItems.length ? 'Layouts: swipe, tap = load' : 'No saved layouts. Save one on the phone.')],
