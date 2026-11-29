@@ -121,8 +121,21 @@ class Display {
   }
 }
 
+// The G2 font has no Hebrew, Arabic or Thai glyphs and no U+2600-27BF symbols (tested in the
+// official simulator 0.9.5: "glyph dsc. not found"). Hebrew is written in Latin letters, the
+// other missing characters are dropped. Latin, Cyrillic, Greek, CJK and most emoji draw fine.
+const HEB: Record<string, string> = { 'א': 'a', 'ב': 'b', 'ג': 'g', 'ד': 'd', 'ה': 'h', 'ו': 'o', 'ז': 'z', 'ח': 'ch', 'ט': 't',
+  'י': 'i', 'כ': 'k', 'ך': 'ch', 'ל': 'l', 'מ': 'm', 'ם': 'm', 'נ': 'n', 'ן': 'n', 'ס': 's', 'ע': 'a', 'פ': 'p', 'ף': 'f',
+  'צ': 'ts', 'ץ': 'ts', 'ק': 'k', 'ר': 'r', 'ש': 'sh', 'ת': 't', '״': '"', '׳': "'" };
+const glyphSafe = (t: string) => t
+  .replace(/(^|[^\u05d0-\u05ea])([וי])(?=[\u05d0-\u05ea])/g, (_m, pre, c) => pre + (c === 'ו' ? 'v' : 'y'))   // word start: consonant
+  .replace(/[\u05d0-\u05ea\u05f3\u05f4]/g, (c) => HEB[c] ?? '')
+  .replace(/[\u0590-\u05ff\u0600-\u06ff\u0750-\u077f\u0e00-\u0e7f\u2600-\u27bf\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+// It also refuses a text container over 999 bytes of UTF-8 (tested in the official simulator).
+const TEXT_MAX_BYTES = 999;
 const txt = (id: number, name: string, x: number, y: number, w: number, h: number, content: string, extra: Partial<TextContainerProperty> = {}) =>
-  new TextContainerProperty({ containerID: id, containerName: name, xPosition: x, yPosition: y, width: w, height: h, content, isEventCapture: 0, ...extra });
+  new TextContainerProperty({ containerID: id, containerName: name, xPosition: x, yPosition: y, width: w, height: h,
+    content: cutBytes(glyphSafe(content), TEXT_MAX_BYTES), isEventCapture: 0, ...extra });
 const LIST_ROW_H = 40;   // one list row on the G2 display, measured in the simulator
 // The G2 firmware refuses a page with a list of more than 20 items. Every list is cut here as
 // a last guard (the last item, often Cancel, stays); callers cut their own items first.
@@ -138,7 +151,7 @@ const cutBytes = (t: string, max = ITEM_MAX_BYTES) => {
   return out + '...';
 };
 const fitList = (items: string[]) =>
-  (items.length <= LIST_MAX ? items : items.slice(0, LIST_MAX - 1).concat(items[items.length - 1])).map((t) => cutBytes(t));
+  (items.length <= LIST_MAX ? items : items.slice(0, LIST_MAX - 1).concat(items[items.length - 1])).map((t) => cutBytes(glyphSafe(t)));
 const list = (id: number, name: string, x: number, y: number, w: number, h: number, all: string[], items = fitList(all)) =>
   new ListContainerProperty({
     containerID: id, containerName: name, xPosition: x, yPosition: y, width: w,
