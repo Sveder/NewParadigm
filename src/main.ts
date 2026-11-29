@@ -127,7 +127,18 @@ const LIST_ROW_H = 40;   // one list row on the G2 display, measured in the simu
 // The G2 firmware refuses a page with a list of more than 20 items. Every list is cut here as
 // a last guard (the last item, often Cancel, stays); callers cut their own items first.
 const LIST_MAX = 20;
-const fitList = (items: string[]) => items.length <= LIST_MAX ? items : items.slice(0, LIST_MAX - 1).concat(items[items.length - 1]);
+// It also refuses a list item longer than 63 BYTES of UTF-8 (a Hebrew letter or an emoji is 2-4
+// bytes, so a 40-character cut is not enough). Items are cut by bytes, on a code point boundary.
+const ITEM_MAX_BYTES = 63;
+const utf8 = new TextEncoder();
+const cutBytes = (t: string, max = ITEM_MAX_BYTES) => {
+  if (utf8.encode(t).length <= max) return t;
+  let out = '', n = 0;
+  for (const ch of t) { const b = utf8.encode(ch).length; if (n + b > max - 3) break; out += ch; n += b; }
+  return out + '...';
+};
+const fitList = (items: string[]) =>
+  (items.length <= LIST_MAX ? items : items.slice(0, LIST_MAX - 1).concat(items[items.length - 1])).map((t) => cutBytes(t));
 const list = (id: number, name: string, x: number, y: number, w: number, h: number, all: string[], items = fitList(all)) =>
   new ListContainerProperty({
     containerID: id, containerName: name, xPosition: x, yPosition: y, width: w,
