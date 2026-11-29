@@ -441,7 +441,7 @@ async function main() {
   const isChat = (a: Anchor) => !a.chatId.startsWith('panel:') && a.chatId !== CAT_ID;
 
   // ---------- desk cat (an extra anchor near the floor, not one of the 4 panels) ----------
-  let catOn = (await getItem('newparadigm.cat')) !== '0';   // setting, on by default
+  const catOn = false;   // desk pet removed (29/11, Michael: it bugs out); the code paths below stay dead
   const cat = new DeskCat(Number(await getItem('newparadigm.catyaw')) || 15, undefined,
     (await getItem('newparadigm.pet')) === 'cat' ? 'cat' : 'dog');   // desk pet: dog by default (27/11)
   const catAnchor = (): Anchor => ({ chatId: CAT_ID, name: cat.species === 'dog' ? 'Dog' : 'Cat', pitch: cat.pitch, yaw: cat.yaw });
@@ -1047,21 +1047,9 @@ async function main() {
       `<label class="check"><input type="checkbox" id="pclose"${prio.close ? ' checked' : ''}> The sender is on my Telegram close friends list</label>` +
       `<label class="field">These people (names, comma separated)</label><div class="row"><input id="ppl" value="${esc(prio.people.join(', '))}"><button id="prsave" class="primary">Save</button></div>` +
       `<h2>Settings</h2><label class="check"><input type="checkbox" id="shiver"${shiverOn ? ' checked' : ''}> Arrow shivers on a new message</label>` +
-      `<label class="check"><input type="checkbox" id="catOn"${catOn ? ' checked' : ''}> Desk pet (near the floor; look 3 times to wake it)</label>` +
-      `<label class="field">Desk pet</label><div class="row"><select id="petKind"><option value="dog"${cat.species === 'dog' ? ' selected' : ''}>Dog</option><option value="cat"${cat.species === 'cat' ? ' selected' : ''}>Cat</option></select></div>` +
       (chats instanceof MockChatSource ? '<h2>Test events</h2><div class="btns"><button id="fakemsg">New message</button><button id="fakeprio">Sam writes (no anchor)</button><button id="fakemention">Work mentions @alex</button></div>' : '');
     statusEl.querySelector('#fakeprio')?.addEventListener('click', () => (chats as MockChatSource).incoming('sam', 'Sam', 'I am outside, at the door.'));
     statusEl.querySelector('#fakemention')?.addEventListener('click', () => (chats as MockChatSource).incoming('work', 'Marco', '@alex can you check the logs?'));
-    (statusEl.querySelector('#catOn') as HTMLInputElement).onchange = (e) => {
-      catOn = (e.target as HTMLInputElement).checked; setItem('newparadigm.cat', catOn ? '1' : '0');
-      if (!catOn && focus?.chatId === CAT_ID) focus = null;
-      log('desk cat ' + (catOn ? 'on' : 'off'));
-    };
-    (statusEl.querySelector('#petKind') as HTMLSelectElement).onchange = (e) => {
-      cat.species = (e.target as HTMLSelectElement).value === 'cat' ? 'cat' : 'dog';
-      setItem('newparadigm.pet', cat.species);
-      log('desk pet: ' + cat.species);
-    };
     (statusEl.querySelector('#autoloc') as HTMLInputElement).onchange = (e) => {
       autoLoc = (e.target as HTMLInputElement).checked; setItem('newparadigm.autoloc', autoLoc ? '1' : '0');
       log('auto-load layout by location ' + (autoLoc ? 'on' : 'off'));
