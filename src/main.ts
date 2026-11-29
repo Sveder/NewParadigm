@@ -631,7 +631,7 @@ async function main() {
     anchors = await loadAnchors(chats.kind);
     layouts = await loadLayouts(chats.kind);
     layoutPlaces = await loadLayoutPlaces(chats.kind);
-    autoAt = '';
+    autoAt = ''; autoMarkOnly = true;   // a reload or login is not an arrival: do not replace the panels
     log(`source: ${chats.kind}, ${chatList.length} chats, ${anchors.length} anchors`);
     unsub = chats.onMessage(onChatMessage);
     panelText.clear();
@@ -799,6 +799,9 @@ async function main() {
   const ENTER_M = 150, LEAVE_M = 200;
   let autoLoc = (await getItem('newparadigm.autoloc')) !== '0';   // setting, on by default
   let autoAt = '';   // the layout place we are at now ('' = none)
+  // True after start, login or a manual placement: the next check only records the place we are at,
+  // so auto-load never replaces panels the user just placed. Only a real arrival loads a layout.
+  let autoMarkOnly = true;
   const toLayouts = () => {
     mode = 'layouts';
     layoutItems = Object.keys(layouts).slice(0, LIST_MAX - 2);   // + Setup + Cancel
@@ -828,8 +831,8 @@ async function main() {
       log(`left layout place "${autoAt}"`); autoAt = '';
     }
     const n = nearest(here, layoutPlaces, ENTER_M);
-    if (!n || !layouts[n.name]) return;
-    if (!autoLoc) { autoAt = n.name; return; }   // switched off: remember the place, load nothing
+    if (!n || !layouts[n.name]) { autoMarkOnly = false; return; }
+    if (!autoLoc || autoMarkOnly) { autoAt = n.name; autoMarkOnly = false; return; }   // remember the place, load nothing
     // Only from the chat view (or the layout menu): never in the middle of a setup or a reply.
     if (mode !== 'glance' && mode !== 'layouts') return;
     autoAt = n.name;
@@ -850,6 +853,7 @@ async function main() {
     anchors = anchors.filter((a) => a.chatId !== c.id);
     if (anchors.length >= MAX_ANCHORS) anchors.shift();
     anchors.push({ chatId: c.id, name: c.name, pitch: pending!.pitch, yaw: pending!.yaw });
+    autoMarkOnly = true; autoAt = '';   // a manual placement wins over auto-load at this place
     await saveAnchors(chats.kind, anchors);
     await loadPanel(anchors[anchors.length - 1]);
     renderStatus();
