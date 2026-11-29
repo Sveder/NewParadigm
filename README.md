@@ -12,6 +12,7 @@ Claude or from your voice.
 
 ## What existed before Nov 23
 
+Nothing existed.
 All app code in this repo was written during the hackathon. The first commit is 2026-11-24.
 Existing parts that the app uses: the Even Hub SDK, the EvenHub CLI and the official EvenHub simulator,
 GramJS (`telegram`) for the Telegram login, `qrcode-generator`, three.js for the 3D room, and Vite.
