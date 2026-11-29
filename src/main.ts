@@ -204,12 +204,15 @@ async function main() {
     });
   };
 
-  // Pick list: up to 18 chats, then the other panel types (stocks, calendar), then Cancel.
+  // Pick list: up to 17 chats, then the other panel types (stocks, calendar), then Cancel.
+  const LIST_MAX = 20;   // G2 firmware limit for list items
   let pickList: Chat[] = [];
   const toPick = () => {
     mode = 'pick';
     const used = new Set(anchors.map((a) => a.chatId));
-    pickList = chatList.slice(0, 18).concat(otherPanels().map((p) => ({ id: p.id, name: p.name + ' (panel)' })));
+    // The G2 list holds at most 20 items: chats + other panels + Cancel must fit.
+    const others = otherPanels().map((p) => ({ id: p.id, name: p.name + ' (panel)' }));
+    pickList = chatList.slice(0, LIST_MAX - 1 - others.length).concat(others);
     const items = pickList.map((c) => cut(used.has(c.id) ? c.name + ' (move here)' : c.name, 40)).concat('Cancel');
     return disp.show('pick', {
       containerTotalNum: 2,
