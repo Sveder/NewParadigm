@@ -59,7 +59,7 @@ export function g2Sim(opts: { shimPath?: string } = {}): Plugin {
         }
         res.setHeader('Content-Type', 'application/json');
         res.setHeader('Cache-Control', 'no-store');
-        res.end(JSON.stringify(pose));
+        res.end(JSON.stringify({ ...pose, now: Date.now() }));   // now = server clock, so a client with another clock can judge the age
       });
     },
   };

@@ -902,8 +902,9 @@ async function main() {
       fetch('/dev/pose?src=app', { method: 'POST', body: JSON.stringify(s) }).catch(() => {});
     }
   });
+  // A fresh pose from a simulator view (the 3D room click look) wins over IMU events too: some
+  // simulator builds send IMU events with no real head motion, and then the panels never slid.
   if (!DEMO) setInterval(async () => {
-    if (realImu()) return;
     try {
       const p = await (await fetch('/dev/pose', { cache: 'no-store' })).json();
       if (actSeq < 0) actSeq = p.actSeq ?? 0;
@@ -911,7 +912,7 @@ async function main() {
         // A posted gesture plays on the local sensor; an older remote pose must not cut it off.
         actSeq = p.actSeq; remoteUntil = 0; remoteAfter = p.t; imu.act(p.act); return;
       }
-      if (Date.now() - p.t < 1500 && p.src === 'view' && p.t > remoteAfter) {
+      if ((p.now ?? Date.now()) - p.t < 1500 && p.src === 'view' && p.t > remoteAfter) {   // age by the server clock
         remoteUntil = Date.now() + 1500;
         const s = { x: p.x, y: p.y, z: p.z };
         imu.setBase(s);   // the local panel keeps this pose when the remote stops
@@ -927,7 +928,7 @@ async function main() {
     if (event.audioEvent) { rec.push(event.audioEvent.audioPcm); return; }
     const sys = event.sysEvent;
     if (sys?.eventType === OsEventTypeList.IMU_DATA_REPORT) {
-      if (sys.imuData) { realImuAt = Date.now(); onImu({ x: sys.imuData.x ?? 0, y: sys.imuData.y ?? 0, z: sys.imuData.z ?? 0 }); }
+      if (sys.imuData && Date.now() > remoteUntil) { realImuAt = Date.now(); onImu({ x: sys.imuData.x ?? 0, y: sys.imuData.y ?? 0, z: sys.imuData.z ?? 0 }); }
       return;
     }
     // A missing eventType is CLICK (enum value 0 is not sent on the wire).
