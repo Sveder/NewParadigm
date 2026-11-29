@@ -81,8 +81,15 @@ export class Glasses {
     if (all.length < 1 || all.length > 12) errs.push(`${all.length} containers (1-12 allowed)`);
     if ((p.textObject?.length ?? 0) > 8) errs.push('more than 8 text containers');
     if (all.filter((c) => c.isEventCapture).length !== 1) errs.push('exactly one container should have isEventCapture: 1');
+    // Same list limits as the official simulator (it refuses the whole page): 20 items, 63 UTF-8 bytes each.
+    let listBad = false;
+    for (const l of (p.listObject ?? []) as ListC[]) {
+      const names = l.itemContainer?.itemName ?? [];
+      if (names.length > 20) { errs.push(`list item count ${names.length} exceeds limit of 20`); listBad = true; }
+      for (const n of names) { const b = new TextEncoder().encode(n).length; if (b > 63) { errs.push(`list item text length ${b} exceeds limit of 63 bytes`); listBad = true; } }
+    }
     if (errs.length) console.warn('[g2sim] page check: ' + errs.join('; '));
-    if (all.length < 1 || all.length > 12) return false;
+    if (all.length < 1 || all.length > 12 || listBad) return false;
     const keep = new Set((p.imageObject ?? []).map((c) => c.containerID!));
     for (const id of [...this.images.keys()]) if (!keep.has(id)) this.images.delete(id);
     this.sel.clear();
