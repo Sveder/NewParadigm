@@ -190,6 +190,38 @@ try {
     if (/sent to Family/.test(await appLog())) throw new Error('shake sent the message');
   });
 
+  await step('auto-load layout by location: save at Train and Desk, move to Train, Train loads; switch off, nothing loads', async () => {
+    const PLACES = { Desk: { lat: 32.0745, lon: 34.7920 }, Train: { lat: 32.0838, lon: 34.7976 } };   // public places, as in src/location.ts
+    const goTo = async (name, after = 1500) => { await fetch(APP + '/dev/loc', { method: 'POST', body: JSON.stringify(PLACES[name]) }); await sleep(after); };
+    const saveAs = async (name) => {
+      const ok = await appEval(`document.getElementById('lname').value = '${name}'; document.getElementById('lsave').click(); return 1`);
+      await sleep(800);
+      const html = await appEval("return document.getElementById('status').innerHTML");
+      if (!new RegExp('<b>' + name + '</b> \\(.*?at \\d').test(html)) throw new Error(`layout ${name} not saved with a place`);
+      return ok;
+    };
+    const toasts = async (ms) => {
+      const seen = new Set(), t0 = Date.now();
+      while (Date.now() - t0 < ms) { const g = await glasses().catch(() => null); const m = g?.all.match(/Layout: (\w+)/); if (m) seen.add(m[1]); await sleep(200); }
+      return [...seen];
+    };
+    await head(0, 0, 1200);
+    await appEval(`const c = document.getElementById('autoloc'); if (!c.checked) { c.checked = true; c.dispatchEvent(new Event('change')); } return 1`);
+    await goTo('Train'); await saveAs('Train');
+    await goTo('Desk'); await saveAs('Desk');
+    if ((await toasts(2500)).length) throw new Error('a layout loaded at the place where it was saved');
+    await goTo('Train', 0);
+    await waitText(/Layout: Train/, 5000);
+    await shot('autoload-train');
+    if (!/auto-load: at "Train"/.test(await appLog())) throw new Error('no auto-load line in the app log');
+    await waitFor((g) => !/Layout: /.test(g.all), 6000, 'the Train toast to close');
+    await appEval(`const c = document.getElementById('autoloc'); c.checked = false; c.dispatchEvent(new Event('change')); return 1`);
+    await goTo('Desk', 0);
+    const off = await toasts(4500);
+    if (off.length) throw new Error('setting off, but a layout loaded: ' + off.join(','));
+    await appEval(`const c = document.getElementById('autoloc'); c.checked = true; c.dispatchEvent(new Event('change')); return 1`);
+  });
+
   await step('QR login preview on the glasses (demo, no Telegram)', async () => {
     await head(0, 0, 1800);
     await appEval("document.getElementById('qrdemo').click(); return 1");
@@ -207,6 +239,7 @@ try {
   console.log('FAIL start: ' + String(e.message || e));
 } finally {
   clearInterval(poster);
+  await fetch(APP + '/dev/loc', { method: 'POST', body: JSON.stringify({ off: 1 }) }).catch(() => {});
   await fetch(APP + '/dev/pose', { method: 'POST', body: JSON.stringify({ x: 0, y: 0, z: 0 }) }).catch(() => {});
 }
 const ok = results.filter((r) => r[0]).length;

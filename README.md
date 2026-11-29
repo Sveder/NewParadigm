@@ -127,6 +127,25 @@ a page reload the app skips it and uses `rebuildPageContainer` (before, this sho
 "startup page: 1"). Only one view should move the bus at a time: an open `/sim/` tab posts its pose
 when you move its head.
 
+## Layouts
+
+A layout is a saved set of panels and their places, for example "Desk" or "Train".
+
+- Save: on the phone page, type a name under "Layouts" and press "Save current". The app also saves
+  the phone position with the layout (Even app location API first, then `navigator.geolocation`).
+- Load by hand: swipe in the chat view on the glasses, then tap the layout name. Or press "Load" on the phone page.
+- Auto-load by location: when the phone is within 150 m of the place of a saved layout, the nearest
+  layout loads and the glasses show "Layout: <name>". It loads again only after you go more than
+  200 m away and come back. It waits while you are in setup or in a reply.
+- The setting "Auto-load layout by location" is at the top of the Layouts section on the phone page.
+  It is on by default. Clear it to load layouts only by hand.
+- Simulators have no GPS. The phone page has a "Fake location (dev)" panel with the presets Desk
+  (Azrieli Center, Tel Aviv) and Train (Tel Aviv Savidor Center station), free lat/lon, and
+  "Real position". Scripts can set it on the dev server bus: `POST /dev/loc` with `{"lat": 32.0838, "lon": 34.7976}`,
+  or `{"off": 1}` to go back to the real position. `GET /dev/loc` returns the last value.
+- Tests: `tools/smoke.cjs` and `tools/official-walk.mjs` save Train and Desk at their places,
+  move to Train (Train loads), then clear the setting and move to Desk (nothing loads).
+
 ## Simulator improvements
 
 All in [sim/](sim/README.md), written to be reusable in other G2 projects:

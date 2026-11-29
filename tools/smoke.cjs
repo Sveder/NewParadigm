@@ -321,6 +321,45 @@ const panelOf = (s, re) => s.texts.find((t) => /^p\d$/.test(t.name) && re.test(t
     await waitText(/Layout: Desk/, 2000);
   });
 
+  await step('auto-load layout by location: save at Train and Desk, move to Train, Train loads; switch off, nothing loads', async () => {
+    const saveAs = async (name) => {
+      for (let i = 0; i < 3; i++) {
+        await appEval((n) => { document.getElementById('lname').value = n; }, name);
+        await phoneClick('#lsave', 300);
+        for (let j = 0; j < 8; j++) {
+          if (await appEval((n) => new RegExp('<b>' + n + '</b> \\(.*?at \\d').test(document.getElementById('status').innerHTML), name)) return;
+          await sleep(200);
+        }
+      }
+      throw new Error(`layout ${name} not saved with a place`);
+    };
+    const toasts = async (ms) => {   // every "Layout: X" toast seen within ms
+      const seen = new Set(), t0 = Date.now();
+      while (Date.now() - t0 < ms) { const m = (await pageState()).all.match(/Layout: (\w+)/); if (m) seen.add(m[1]); await sleep(150); }
+      return [...seen];
+    };
+    await phoneClick('button[data-loc="Train"]', 1200);
+    await saveAs('Train');
+    if ((await toasts(2500)).length) throw new Error('a layout loaded at the place where it was saved');
+    await phoneClick('button[data-loc="Desk"]', 1200);
+    await saveAs('Desk');
+    if ((await toasts(2500)).length) throw new Error('a layout loaded at Desk after the save');
+    await phoneClick('button[data-loc="Train"]', 0);
+    await waitText(/Layout: Train/, 5000);
+    await shot('autoload-train');
+    await sleep(1800);
+    if ((await toasts(3000)).length) throw new Error('Train loaded again with no move');
+    // Switch off: a move to Desk loads nothing.
+    await phoneClick('#autoloc', 300);
+    if (await appEval(() => document.getElementById('autoloc').checked)) throw new Error('setting still on');
+    await phoneClick('button[data-loc="Desk"]', 0);
+    const off = await toasts(4500);
+    if (off.length) throw new Error('setting off, but a layout loaded: ' + off.join(','));
+    await phoneClick('#autoloc', 300);
+    await phoneClick('button[data-loc="off"]', 500);
+    return 'Train loaded on arrival; off = no load';
+  });
+
   await step('re-centre: double tap in the glance view', async () => {
     await sleep(1600);
     await head(0, 20);

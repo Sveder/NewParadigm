@@ -23,7 +23,8 @@ import { tgConfig, TelegramLogin, TelegramChatSource } from './telegram';
 import { CANNED, CachedSuggestions, DevServerSuggestions, type SuggestionSource } from './suggest';
 import { DEMO } from './demo';
 import { Recorder, DemoStt, DevServerStt, type SttSource } from './voice';
-import { loadLayouts, saveLayout, deleteLayout, type Layouts } from './layouts';
+import { loadLayouts, loadLayoutPlaces, saveLayout, deleteLayout, type Layouts, type LayoutPlaces } from './layouts';
+import { startLocation, nearest, type LatLon } from './location';
 import { QuotesPanel, CalendarPanel, type PanelSource } from './panels';
 import { DeskCat, CAT_ID, newCatYaw } from './cat';
 import { qrTiles, qrCanvas, QR_TILE_W, QR_TILE_H } from './qr';
@@ -494,7 +495,7 @@ async function main() {
       // A toast is fixed to the display centre, not to the room.
       panels.push(txt(1, 'p1', 123, 56, PANEL_W, PANEL_H, toast, { borderWidth: 2, borderColor: 15, borderRadius: 12, paddingLength: 12 }));
     } else if (!anchors.length) {
-      panels.push(txt(1, 'p1', 123, 56, PANEL_W, PANEL_H, 'No chats placed yet.\n\nLong press = setup.', { borderWidth: 1, borderColor: 7, borderRadius: 12, paddingLength: 12 }));
+      panels.push(txt(1, 'p1', 123, 56, PANEL_W, PANEL_H, 'No panels placed yet.\n\nLong press = setup.', { borderWidth: 1, borderColor: 7, borderRadius: 12, paddingLength: 12 }));
     } else {
       let near: { a: Anchor; d: number; cx: number; cy: number } | null = null;
       let unreadNear: { a: Anchor; d: number; cx: number; cy: number; n: number } | null = null;
@@ -612,6 +613,8 @@ async function main() {
     chatList = await chats.listChats();
     anchors = await loadAnchors(chats.kind);
     layouts = await loadLayouts(chats.kind);
+    layoutPlaces = await loadLayoutPlaces(chats.kind);
+    autoAt = '';
     log(`source: ${chats.kind}, ${chatList.length} chats, ${anchors.length} anchors`);
     unsub = chats.onMessage(onChatMessage);
     panelText.clear();
@@ -772,7 +775,13 @@ async function main() {
 
   // ---------- saved layouts ----------
   let layouts: Layouts = {};
+  let layoutPlaces: LayoutPlaces = {};
   let layoutItems: string[] = [];
+  // Auto-load by location: within ENTER_M of a saved layout's place, the nearest one loads once.
+  // It loads again only after the phone moves more than LEAVE_M away and comes back.
+  const ENTER_M = 150, LEAVE_M = 200;
+  let autoLoc = (await getItem('newparadigm.autoloc')) !== '0';   // setting, on by default
+  let autoAt = '';   // the layout place we are at now ('' = none)
   const toLayouts = () => {
     mode = 'layouts';
     layoutItems = Object.keys(layouts);
@@ -793,6 +802,25 @@ async function main() {
     renderStatus();
     toGlance();
   }
+
+  const checkAutoLayout = () => {
+    const here = loc.current();
+    if (!here) return;
+    if (autoAt && layoutPlaces[autoAt]) {
+      if (nearest(here, { [autoAt]: layoutPlaces[autoAt] }, LEAVE_M)) return;   // still there
+      log(`left layout place "${autoAt}"`); autoAt = '';
+    }
+    const n = nearest(here, layoutPlaces, ENTER_M);
+    if (!n || !layouts[n.name]) return;
+    if (!autoLoc) { autoAt = n.name; return; }   // switched off: remember the place, load nothing
+    // Only from the chat view (or the layout menu): never in the middle of a setup or a reply.
+    if (mode !== 'glance' && mode !== 'layouts') return;
+    autoAt = n.name;
+    log(`auto-load: at "${n.name}" (${Math.round(n.d)} m)`);
+    useLayout(n.name);
+  };
+  const loc = startLocation(bridge, document.getElementById('fakeloc'), () => checkAutoLayout(), log);
+  setInterval(checkAutoLayout, 2000);   // retry a load that waited for the chat view
 
   // ---------- actions ----------
   const placeHere = () => {
@@ -969,9 +997,10 @@ async function main() {
       (rows ? `<ul class="items">${rows}</ul>` : '<p class="keys">None. Long press on the glasses = setup.</p>') +
       `<p class="keys">Yaw offset (re-centre): ${Math.round(yawOffset)}°</p>` +
       '<div class="btns"><button id="setup" class="primary">Setup mode</button><button id="recentre">Re-centre</button><button id="reset">Reset anchors</button></div>' +
-      `<h2>Layouts</h2>` +
+      `<h2>Layouts</h2><label class="check"><input type="checkbox" id="autoloc"${autoLoc ? ' checked' : ''}> Auto-load layout by location</label>` +
+      `<p class="keys">On: a layout loads when the phone is within ${ENTER_M} m of the place where you saved it.</p>` +
       (Object.keys(layouts).length ? '<ul class="items">' + Object.entries(layouts).map(([n, l]) =>
-        `<li><span class="grow"><b>${esc(n)}</b> (${l.map((a) => esc(a.name)).join(', ') || 'empty'})</span><button data-load="${esc(n)}">Load</button><button data-del="${esc(n)}">Delete</button></li>`).join('') + '</ul>'
+        `<li><span class="grow"><b>${esc(n)}</b> (${l.map((a) => esc(a.name)).join(', ') || 'empty'})${layoutPlaces[n] ? ` <span class="keys">at ${layoutPlaces[n].lat.toFixed(4)}, ${layoutPlaces[n].lon.toFixed(4)}</span>` : ' <span class="keys">no place</span>'}</span><button data-load="${esc(n)}">Load</button><button data-del="${esc(n)}">Delete</button></li>`).join('') + '</ul>'
         : '<p class="keys">No saved layouts. On the glasses: swipe in the chat view = layout menu.</p>') +
       '<div class="row"><input id="lname" placeholder="Name: Bus, Desk, TV" maxlength="24"><button id="lsave" class="primary">Save current</button></div>' +
       `<h2>Panels</h2><label class="field">Stocks (up to 4 symbols)${DEMO ? ', sample prices in this build' : ''} <input id="syms" value="${esc(stockSyms.join(','))}"></label>` +
@@ -998,6 +1027,10 @@ async function main() {
       setItem('newparadigm.pet', cat.species);
       log('desk pet: ' + cat.species);
     };
+    (statusEl.querySelector('#autoloc') as HTMLInputElement).onchange = (e) => {
+      autoLoc = (e.target as HTMLInputElement).checked; setItem('newparadigm.autoloc', autoLoc ? '1' : '0');
+      log('auto-load layout by location ' + (autoLoc ? 'on' : 'off'));
+    };
     (statusEl.querySelector('#shiver') as HTMLInputElement).onchange = (e) => {
       shiverOn = (e.target as HTMLInputElement).checked; setItem('newparadigm.shiver', shiverOn ? '1' : '0');
     };
@@ -1019,11 +1052,14 @@ async function main() {
     statusEl.querySelector('#lsave')!.addEventListener('click', async () => {
       const n = (statusEl.querySelector('#lname') as HTMLInputElement).value.trim();
       if (!n || !anchors.length) return;
-      layouts = await saveLayout(chats.kind, n, anchors); log(`layout saved: ${n}`); renderStatus();
+      const at: LatLon | null = loc.current();
+      layouts = await saveLayout(chats.kind, n, anchors, at); layoutPlaces = await loadLayoutPlaces(chats.kind);
+      if (at) autoAt = n.slice(0, 24);   // we are at this place now: do not load it again here
+      log(`layout saved: ${n}` + (at ? ` at ${at.lat.toFixed(4)}, ${at.lon.toFixed(4)}` : ', no place')); renderStatus();
     });
     statusEl.querySelectorAll<HTMLButtonElement>('button[data-load]').forEach((b) => b.addEventListener('click', () => useLayout(b.dataset.load!)));
     statusEl.querySelectorAll<HTMLButtonElement>('button[data-del]').forEach((b) => b.addEventListener('click', async () => {
-      layouts = await deleteLayout(chats.kind, b.dataset.del!); renderStatus();
+      layouts = await deleteLayout(chats.kind, b.dataset.del!); layoutPlaces = await loadLayoutPlaces(chats.kind); renderStatus();
     }));
     statusEl.querySelector('#fakemsg')?.addEventListener('click', () => {
       // A new message in a placed chat that is not in view (else any chat).

@@ -1,12 +1,14 @@
 // Vite plugin for the G2 browser simulator (dev server only).
 //  - injects sim/shim.js into every HTML page (the shim is inert outside the simulator iframe)
 //  - /dev/pose: a tiny "fake head pose" bus; simulator views POST the pose, apps and views GET it
+//  - /dev/loc: a fake phone position (the simulators have no GPS); POST {lat, lon} or {off: 1}
 //  - /sim.html redirects to /sim/
 import type { Plugin } from 'vite';
 
 export function g2Sim(opts: { shimPath?: string } = {}): Plugin {
   const shim = opts.shimPath ?? '/sim/shim.js';
   let pose = { x: 0, y: 0, z: 0, t: 0, src: '', act: '', actSeq: 0 };
+  let loc: { lat?: number; lon?: number; off?: number; t: number } = { t: 0 };
   return {
     name: 'g2-sim',
     apply: 'serve',
@@ -20,6 +22,24 @@ export function g2Sim(opts: { shimPath?: string } = {}): Plugin {
           return;
         }
         next();
+      });
+      server.middlewares.use('/dev/loc', (req, res) => {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        if (req.method === 'POST') {
+          let body = '';
+          req.on('data', (c) => (body += c));
+          req.on('end', () => {
+            try {
+              const p = JSON.parse(body);
+              loc = p.off ? { off: 1, t: Date.now() } : { lat: +p.lat, lon: +p.lon, t: Date.now() };
+            } catch { /* ignore */ }
+            res.end('ok');
+          });
+          return;
+        }
+        res.setHeader('Content-Type', 'application/json');
+        res.setHeader('Cache-Control', 'no-store');
+        res.end(JSON.stringify(loc));
       });
       server.middlewares.use('/dev/pose', (req, res) => {
         res.setHeader('Access-Control-Allow-Origin', '*');
