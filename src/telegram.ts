@@ -36,7 +36,7 @@ export class TelegramLogin {
   readonly client: TelegramClient;
   private constructor(private cfg: TgConfig, session: string) {
     this.client = new TelegramClient(new StringSession(session), cfg.apiId, cfg.apiHash, {
-      connectionRetries: 3, useWSS: true, deviceModel: 'NewParadigm (Even G2)', appVersion: '0.4', systemVersion: 'G2',
+      connectionRetries: 3, useWSS: true, deviceModel: 'NewParadigms (Even G2)', appVersion: '0.4', systemVersion: 'G2',
     });
     this.client.setLogLevel('none' as never);   // GramJS logs can carry auth data: keep them off
   }

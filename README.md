@@ -1,4 +1,4 @@
-# NewParadigm
+# NewParadigms
 
 An app for Even Realities G2 glasses. You pin panels to places around you. The panels stay in place
 when you turn your head. Look at a place to read its panel.

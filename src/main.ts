@@ -1,4 +1,4 @@
-// NewParadigm: world-anchored chat panels for Even Realities G2.
+// NewParadigms: world-anchored chat panels for Even Realities G2.
 // Pin chats to head directions around the desk; glance there to read them; nod to reply.
 import {
   CreateStartUpPageContainer,
